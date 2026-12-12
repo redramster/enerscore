@@ -3,7 +3,9 @@ const CACHE = '__CACHE__';
 const FILES = __FILES__;
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)).then(() => self.skipWaiting()));
+  // 'reload' skips the browser's own cache, which can hold the page of the version before.
+  const fresh = FILES.map(file => new Request(file, { cache: 'reload' }));
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(fresh)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', event => {
@@ -20,7 +22,8 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || new URL(request.url).origin !== self.location.origin) return;
   if (request.mode === 'navigate') {
     // The page comes from the network when there is one, so a new version shows at once.
-    event.respondWith(fetch(request).catch(() => caches.match('./', { cacheName: CACHE })));
+    // 'no-cache' asks the server each time. A page from the browser's cache can name files that no longer exist.
+    event.respondWith(fetch(request.url, { cache: 'no-cache' }).catch(() => caches.match('./', { cacheName: CACHE })));
     return;
   }
   event.respondWith(caches.match(request, { ignoreSearch: true }).then(hit => hit ?? fetch(request)));

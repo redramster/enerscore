@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -50,6 +51,15 @@ function offline(): Plugin {
   };
 }
 
+/** The date and short id of the last commit, for the version label on the list of scores. */
+function version(): string {
+  try {
+    return execSync('git log -1 --format=%cd.%h --date=format:%Y-%m-%d', { encoding: 'utf8' }).trim();
+  } catch {
+    return 'unknown';
+  }
+}
+
 export default defineConfig(({ command }) => {
   const host = command === 'serve' ? lanHost() : '';
   return {
@@ -60,6 +70,7 @@ export default defineConfig(({ command }) => {
     define: {
       // The address an iPad on the same Wi-Fi can reach during development. On the
       // computer itself the page address is localhost, which the iPad cannot open.
+      __VERSION__: JSON.stringify(command === 'serve' ? 'dev' : version()),
       __DEV_ADDRESS__: JSON.stringify(host ? `http://${host}:${PORT}/` : ''),
     },
     test: { environment: 'node', include: ['src/**/*.test.ts'] },

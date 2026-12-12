@@ -10,6 +10,7 @@ import { $, anyOverlayOpen, closeOverlay, openOverlay } from './dom';
 import { renderLibrary } from './library';
 import { initQrDialog } from './qr';
 import { Stage, type Tool } from './stage';
+import { watchForUpdates } from './update';
 
 /** The id of the open score, so a reload of the page returns to it. */
 const OPEN_KEY = 'enerscore.open';
@@ -169,6 +170,7 @@ export function startApp(): void {
   let pdfScore: Score | null = null;
 
   const libraryOpen = () => $('library').classList.contains('open');
+  const updateIfReady = watchForUpdates(() => libraryOpen() && !anyOverlayOpen());
 
   async function refreshLibrary(): Promise<void> {
     try {
@@ -198,6 +200,7 @@ export function startApp(): void {
     refreshUI();
     $('library').classList.add('open');
     await refreshLibrary();
+    updateIfReady();
   }
 
   async function openEntry(id: string): Promise<void> {
@@ -487,6 +490,7 @@ export function startApp(): void {
 
   // ---------------------------------------------------------------- start
 
+  $('libVersion').textContent = `Version ${__VERSION__}`;
   refreshUI();
   // Ask the browser not to delete the scores when the device runs low on space.
   void navigator.storage?.persist?.().catch(() => {});
