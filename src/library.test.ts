@@ -1,0 +1,129 @@
+import { IDBFactory } from 'fake-indexeddb';
+import { describe, expect, it } from 'vitest';
+import {
+  addScore, deleteScore, duplicateScore, exportState, listScores, loadScore, markExported, renameScore, saveScore,
+} from './library';
+import { createScore, serializeScore } from './model';
+
+function sample(name = 'Prelude') {
+  const score = createScore(name, 'piano', 3);
+  score.pages[0].strokes.push({ width: 0.6, points: [1, 2, 3, 4] });
+  return score;
+}
+
+describe('score library', () => {
+  it('is empty at first', async () => {
+    expect(await listScores(new IDBFactory())).toEqual([]);
+  });
+
+  it('adds a score and lists its details', async () => {
+    const idb = new IDBFactory();
+    const id = await addScore(sample(), idb, 1000);
+    expect(await listScores(idb)).toEqual([
+      { id, name: 'Prelude', arrangement: 'piano', pages: 1, updatedAt: 1000, exportedAt: null },
+    ]);
+  });
+
+  it('loads a score with its strokes', async () => {
+    const idb = new IDBFactory();
+    const id = await addScore(sample(), idb);
+    expect(await loadScore(id, idb)).toEqual(sample());
+    expect(await loadScore('missing', idb)).toBeNull();
+  });
+
+  it('lists the most recently changed score first', async () => {
+    const idb = new IDBFactory();
+    const a = await addScore(sample('A'), idb, 1000);
+    const b = await addScore(sample('B'), idb, 2000);
+    expect((await listScores(idb)).map(e => e.id)).toEqual([b, a]);
+    await saveScore(a, sample('A'), idb, 3000);
+    expect((await listScores(idb)).map(e => e.id)).toEqual([a, b]);
+  });
+
+  it('saves changes over the same score', async () => {
+    const idb = new IDBFactory();
+    const id = await addScore(sample(), idb, 1000);
+    const changed = sample('Prelude in C');
+    changed.pages.push({ strokes: [] });
+    await saveScore(id, changed, idb, 2000);
+    const list = await listScores(idb);
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ name: 'Prelude in C', pages: 2, updatedAt: 2000 });
+  });
+
+  it('renames a score in the list and in the score', async () => {
+    const idb = new IDBFactory();
+    const id = await addScore(sample(), idb, 1000);
+    await renameScore(id, 'Etude', idb, 2000);
+    expect((await listScores(idb))[0].name).toBe('Etude');
+    expect((await loadScore(id, idb))!.name).toBe('Etude');
+  });
+
+  it('duplicates a score as a separate copy', async () => {
+    const idb = new IDBFactory();
+    const id = await addScore(sample(), idb, 1000);
+    await markExported(id, idb, 1500);
+    const copy = await duplicateScore(id, idb, 2000);
+    expect(copy).not.toBe(id);
+    const list = await listScores(idb);
+    expect(list.map(e => e.name)).toEqual(['Prelude copy', 'Prelude']);
+    expect(list[0].exportedAt).toBeNull();
+    expect((await loadScore(copy!, idb))!.pages).toEqual(sample().pages);
+  });
+
+  it('deletes one score only', async () => {
+    const idb = new IDBFactory();
+    const a = await addScore(sample('A'), idb);
+    const b = await addScore(sample('B'), idb);
+    await deleteScore(a, idb);
+    expect((await listScores(idb)).map(e => e.id)).toEqual([b]);
+  });
+
+  it('skips a stored score that is broken', async () => {
+    const idb = new IDBFactory();
+    const id = await addScore(sample(), idb);
+    await saveScore(id, { ...sample(), pages: [] }, idb);
+    expect(await loadScore(id, idb)).toBeNull();
+  });
+
+  it('moves the draft of the earlier version into the library', async () => {
+    const idb = new IDBFactory();
+    await new Promise<void>((resolve, reject) => {
+      const open = idb.open('enerscore', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('draft');
+      open.onsuccess = () => {
+        const tx = open.result.transaction('draft', 'readwrite');
+        tx.objectStore('draft').put({ score: serializeScore(sample('Old draft')), dirty: true }, 'current');
+        tx.oncomplete = () => { open.result.close(); resolve(); };
+      };
+      open.onerror = () => reject(open.error);
+    });
+    const list = await listScores(idb);
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ name: 'Old draft', exportedAt: null });
+    expect(await loadScore(list[0].id, idb)).toEqual(sample('Old draft'));
+  });
+});
+
+describe('export state', () => {
+  const entry = { id: 'x', name: 'A', arrangement: 'single' as const, pages: 1, updatedAt: 2000, exportedAt: null as number | null };
+
+  it('is "never" before the first export', () => {
+    expect(exportState(entry)).toBe('never');
+  });
+  it('is "current" when nothing changed after the export', async () => {
+    expect(exportState({ ...entry, exportedAt: 2000 })).toBe('current');
+  });
+  it('is "stale" when the score changed after the export', () => {
+    expect(exportState({ ...entry, exportedAt: 1500 })).toBe('stale');
+  });
+
+  it('keeps the export time when the score is saved again', async () => {
+    const idb = new IDBFactory();
+    const id = await addScore(sample(), idb, 1000);
+    await markExported(id, idb, 1500);
+    expect(exportState((await listScores(idb))[0])).toBe('current');
+    await saveScore(id, sample(), idb, 2000);
+    expect((await listScores(idb))[0]).toMatchObject({ exportedAt: 1500, updatedAt: 2000 });
+  });
+});

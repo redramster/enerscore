@@ -1,14 +1,9 @@
-import { fileName, parseScore, serializeScore, type Score } from '../model';
+import { parseScore, type Score } from '../model';
 
 /**
- * Save and open for the web site: a file download and a file picker. On iPad the
- * download lands in the Files app. The browser cannot overwrite a file silently and
- * does not report whether the user finished the download.
+ * Files for the web site: a download and a file picker. The browser cannot write
+ * a file silently and does not report whether the user finished the download.
  */
-export function saveScoreFile(score: Score): void {
-  downloadBlob(new Blob([serializeScore(score)], { type: 'application/json' }), fileName(score));
-}
-
 export function downloadBlob(blob: Blob, name: string): void {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);

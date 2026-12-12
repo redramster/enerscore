@@ -1,23 +1,34 @@
-import { DraftSaver, readDraft } from '../draft';
+import { Autosaver } from '../autosave';
 import { History, pageToShow } from '../history';
-import { createScore, DEFAULT_BARS, fileName, MAX_BARS, MIN_BARS, PEN_WIDTHS, type Arrangement, type Score } from '../model';
+import { addScore, deleteScore, duplicateScore, listScores, loadScore, markExported, renameScore, saveScore, type Entry } from '../library';
+import { createScore, DEFAULT_BARS, fileName, MAX_BARS, MIN_BARS, PEN_WIDTHS, serializeScore, type Arrangement, type Score } from '../model';
 import type { Paper } from '../pdf';
-import { pickScoreFile, saveScoreFile } from '../storage/web';
+import { deliver, type DeliverEnv } from '../share';
+import { downloadBlob, pickScoreFile } from '../storage/web';
 import { clamp } from '../util';
 import { $, anyOverlayOpen, closeOverlay, openOverlay } from './dom';
+import { renderLibrary } from './library';
 import { initQrDialog } from './qr';
 import { Stage, type Tool } from './stage';
 
-/** The app shell: the open score, the toolbar, the menu and the dialogs. */
+/** The id of the open score, so a reload of the page returns to it. */
+const OPEN_KEY = 'enerscore.open';
+
+/** The app shell: the list of scores, the open score, the toolbar, the menu and the dialogs. */
 export function startApp(): void {
   let score: Score | null = null;
+  /** The id of the open score in the library. */
+  let currentId: string | null = null;
   let pageIndex = 0;
   let toolKind: Tool['kind'] = 'pen';
   let penIndex = 1;
-  /** The score has changes that are not in a saved file. */
-  let dirty = false;
   const history = new History();
-  const draft = new DraftSaver(() => (score ? { score, dirty } : null));
+  const saver = new Autosaver(
+    () => (score && currentId ? { id: currentId, score } : null),
+    open => saveScore(open.id, open.score),
+    1000,
+    storageFailed,
+  );
 
   const stage = new Stage({
     score: () => score,
@@ -37,7 +48,7 @@ export function startApp(): void {
     titleDoubleTapped: firstTapStroke => {
       if (score && firstTapStroke && history.discard(score, firstTapStroke)) {
         stage.redrawInk();
-        draft.schedule();
+        saver.schedule();
         refreshUI();
       }
       showRenameDialog();
@@ -47,22 +58,37 @@ export function startApp(): void {
   // ---------------------------------------------------------------- state changes
 
   function changed(): void {
-    dirty = true;
-    draft.schedule();
+    saver.schedule();
     refreshUI();
   }
 
-  function setScore(next: Score, isDirty: boolean): void {
-    stage.finishInput();
+  let storageWarned = false;
+  function storageFailed(): void {
+    if (storageWarned) return;
+    storageWarned = true;
+    window.alert('The browser refused to store the score. Private browsing does not keep scores. Export the score to keep it.');
+  }
+
+  function remember(id: string | null): void {
+    try {
+      if (id) localStorage.setItem(OPEN_KEY, id);
+      else localStorage.removeItem(OPEN_KEY);
+    } catch {
+      // Without this the app starts on the list of scores.
+    }
+  }
+
+  function openScore(id: string, next: Score): void {
     score = next;
+    currentId = id;
     pageIndex = 0;
-    dirty = isDirty;
     history.clear();
+    remember(id);
     closeOverlay('newDlg');
+    $('library').classList.remove('open');
     stage.scrollToTop();
     stage.refit();
     refreshUI();
-    void draft.flush();
   }
 
   function showPage(index: number): void {
@@ -78,14 +104,13 @@ export function startApp(): void {
   function refreshUI(): void {
     const has = score !== null;
     $('scoreName').textContent = score ? score.name : 'Enerscore';
-    $('dirtyDot').classList.toggle('on', has && dirty);
     $('pageInfo').textContent = score ? `${pageIndex + 1} / ${score.pages.length}` : '';
     $<HTMLButtonElement>('prevBtn').disabled = !has || pageIndex === 0;
     $<HTMLButtonElement>('nextBtn').disabled = !score || pageIndex >= score.pages.length - 1;
     $<HTMLButtonElement>('addPageBtn').disabled = !has;
     $<HTMLButtonElement>('undoBtn').disabled = !history.canUndo;
     $<HTMLButtonElement>('redoBtn').disabled = !history.canRedo;
-    $<HTMLButtonElement>('mSave').disabled = !has;
+    $<HTMLButtonElement>('mExport').disabled = !has;
     $<HTMLButtonElement>('mPdf').disabled = !has;
     $<HTMLButtonElement>('mRename').disabled = !has;
     $<HTMLButtonElement>('zoomBtn').disabled = !has;
@@ -130,42 +155,141 @@ export function startApp(): void {
 
   // ---------------------------------------------------------------- files
 
-  function confirmDiscard(): boolean {
-    return !score || !dirty || window.confirm('The current score has unsaved changes. Continue without saving?');
-  }
+  const deliverEnv: DeliverEnv = {
+    touch: navigator.maxTouchPoints > 0,
+    canShare: file => typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] }),
+    share: file => navigator.share({ files: [file] }),
+    download: downloadBlob,
+  };
+  /** The score of the open action sheet on the list of scores. */
+  let rowEntry: Entry | null = null;
+  /** The score that the rename dialog changes. null: the open score. */
+  let renameEntry: Entry | null = null;
+  /** The score that the PDF dialog exports. */
+  let pdfScore: Score | null = null;
 
-  function save(): void {
-    if (!score) return;
-    stage.finishInput();
-    saveScoreFile(score);
-    // The browser does not report whether the user finished the download.
-    dirty = false;
-    refreshUI();
-    void draft.flush();
-  }
+  const libraryOpen = () => $('library').classList.contains('open');
 
-  async function open(): Promise<void> {
-    if (!confirmDiscard()) return;
+  async function refreshLibrary(): Promise<void> {
     try {
-      const opened = await pickScoreFile();
-      if (opened) setScore(opened, false);
+      renderLibrary(await listScores(), {
+        open: entry => void openEntry(entry.id),
+        more: entry => {
+          rowEntry = entry;
+          $('rowTitle').textContent = entry.name;
+          openOverlay('rowDlg');
+        },
+      });
+    } catch {
+      renderLibrary([], { open: () => {}, more: () => {} });
+      storageFailed();
+    }
+  }
+
+  /** Closes the open score and shows the list of scores. */
+  async function showLibrary(): Promise<void> {
+    stage.finishInput();
+    await saver.flush();
+    score = null;
+    currentId = null;
+    history.clear();
+    remember(null);
+    stage.refit();
+    refreshUI();
+    $('library').classList.add('open');
+    await refreshLibrary();
+  }
+
+  async function openEntry(id: string): Promise<void> {
+    const stored = await loadScore(id);
+    if (stored) openScore(id, stored);
+    else window.alert('The browser cannot read this score.');
+  }
+
+  /** Adds a score to the library and opens it. */
+  async function addAndOpen(next: Score, exported: boolean): Promise<void> {
+    try {
+      const id = await addScore(next);
+      if (exported) await markExported(id);
+      openScore(id, next);
+    } catch {
+      storageFailed();
+    }
+  }
+
+  async function importFile(): Promise<void> {
+    try {
+      const picked = await pickScoreFile();
+      // The file is a copy outside the browser, so the score starts as exported.
+      if (picked) await addAndOpen(picked, true);
     } catch (err) {
       window.alert(`Could not open this file. ${err instanceof Error ? err.message : ''}`);
     }
   }
 
+  async function exportFile(id: string, s: Score): Promise<void> {
+    const blob = new Blob([serializeScore(s)], { type: 'application/json' });
+    if ((await deliver(blob, fileName(s), deliverEnv)) === 'cancelled') return;
+    // The browser does not report whether the user kept the file.
+    await markExported(id);
+    if (libraryOpen()) await refreshLibrary();
+  }
+
+  async function exportOpenScore(): Promise<void> {
+    if (!score || !currentId) return;
+    stage.finishInput();
+    await saver.flush();
+    await exportFile(currentId, score);
+  }
+
+  function showPdfDialog(s: Score): void {
+    pdfScore = s;
+    openOverlay('pdfDlg');
+  }
+
   async function exportPdf(paper: Paper): Promise<void> {
-    if (!score) return;
+    const s = pdfScore;
+    if (!s) return;
     stage.finishInput();
     closeOverlay('pdfDlg');
     try {
       // The PDF library is large and loads on first use.
       const { buildPdf } = await import('../pdf');
-      buildPdf(score, paper).save(fileName(score, 'pdf'));
+      await deliver(buildPdf(s, paper).output('blob'), fileName(s, 'pdf'), deliverEnv);
     } catch (err) {
       window.alert(`Could not make the PDF. ${err instanceof Error ? err.message : ''}`);
     }
   }
+
+  async function rowAction(action: string, entry: Entry): Promise<void> {
+    if (action === 'open') return openEntry(entry.id);
+    if (action === 'rename') return showRenameDialog(entry);
+    if (action === 'duplicate') {
+      await duplicateScore(entry.id);
+    } else if (action === 'delete') {
+      if (!window.confirm(`Delete "${entry.name}"? This cannot be undone.`)) return;
+      await deleteScore(entry.id);
+    } else {
+      const stored = await loadScore(entry.id);
+      if (!stored) return window.alert('The browser cannot read this score.');
+      if (action === 'pdf') return showPdfDialog(stored);
+      return exportFile(entry.id, stored);
+    }
+    await refreshLibrary();
+  }
+
+  document.querySelectorAll<HTMLButtonElement>('[data-row]').forEach(b =>
+    b.addEventListener('click', () => {
+      closeOverlay('rowDlg');
+      if (rowEntry) void rowAction(b.dataset.row!, rowEntry);
+    }),
+  );
+  $('rowCancel').addEventListener('click', () => closeOverlay('rowDlg'));
+  $('rowDlg').addEventListener('pointerdown', e => {
+    if (e.target === $('rowDlg')) closeOverlay('rowDlg');
+  });
+  $('libNew').addEventListener('click', showNewDialog);
+  $('libImport').addEventListener('click', () => void importFile());
 
   // ---------------------------------------------------------------- toolbar and menu
 
@@ -204,13 +328,10 @@ export function startApp(): void {
       menu.classList.remove('open');
       action();
     });
-  menuAction('mNew', () => {
-    if (confirmDiscard()) showNewDialog();
-  });
-  menuAction('mOpen', () => void open());
-  menuAction('mSave', save);
-  menuAction('mPdf', () => openOverlay('pdfDlg'));
-  menuAction('mRename', showRenameDialog);
+  menuAction('mLibrary', () => void showLibrary());
+  menuAction('mExport', () => void exportOpenScore());
+  menuAction('mPdf', () => score && showPdfDialog(score));
+  menuAction('mRename', () => showRenameDialog());
 
   // ---------------------------------------------------------------- dialogs
 
@@ -218,12 +339,7 @@ export function startApp(): void {
   const barsInput = $<HTMLInputElement>('fBars');
   const barsValue = () => clamp(Math.round(Number(barsInput.value)) || DEFAULT_BARS, MIN_BARS, MAX_BARS);
 
-  /** The new-score dialog. It is the start screen when there is no score yet. */
   function showNewDialog(): void {
-    const start = score === null;
-    $('newDlg').classList.toggle('start', start);
-    $('newCancel').style.display = start ? 'none' : '';
-    $('startExtra').style.display = start ? '' : 'none';
     nameInput.value = '';
     nameInput.classList.remove('invalid');
     barsInput.value = String(DEFAULT_BARS);
@@ -246,10 +362,9 @@ export function startApp(): void {
     }
     const arrangement = document.querySelector<HTMLInputElement>('input[name=arr]:checked')!.value as Arrangement;
     (document.activeElement as HTMLElement | null)?.blur();   // hide the iPad keyboard
-    setScore(createScore(name, arrangement, barsValue()), true);
+    void addAndOpen(createScore(name, arrangement, barsValue()), false);
   });
   $('newCancel').addEventListener('click', () => closeOverlay('newDlg'));
-  $('startOpen').addEventListener('click', () => void open());
 
   document.querySelectorAll<HTMLButtonElement>('[data-paper]').forEach(b =>
     b.addEventListener('click', () => void exportPdf(b.dataset.paper as Paper)),
@@ -261,10 +376,12 @@ export function startApp(): void {
 
   const renameInput = $<HTMLInputElement>('fRename');
 
-  function showRenameDialog(): void {
-    if (!score) return;
+  /** Renames a score on the list, or the open score when there is no entry. */
+  function showRenameDialog(entry: Entry | null = null): void {
+    if (!entry && !score) return;
     stage.finishInput();
-    renameInput.value = score.name;
+    renameEntry = entry;
+    renameInput.value = entry ? entry.name : score!.name;
     renameInput.classList.remove('invalid');
     openOverlay('renameDlg');
     renameInput.focus();
@@ -274,7 +391,6 @@ export function startApp(): void {
   renameInput.addEventListener('input', () => renameInput.classList.remove('invalid'));
   $('renameForm').addEventListener('submit', e => {
     e.preventDefault();
-    if (!score) return;
     const name = renameInput.value.trim();
     if (!name) {
       renameInput.classList.add('invalid');
@@ -283,7 +399,12 @@ export function startApp(): void {
     }
     renameInput.blur();   // hide the iPad keyboard
     closeOverlay('renameDlg');
-    if (name === score.name) return;
+    if (renameEntry) {
+      const entry = renameEntry;
+      if (name !== entry.name) void renameScore(entry.id, name).then(refreshLibrary);
+      return;
+    }
+    if (!score || name === score.name) return;
     history.exec(score, { type: 'rename', before: score.name, after: name });
     changed();
     stage.redrawStaff();
@@ -306,10 +427,12 @@ export function startApp(): void {
         closeOverlay('qrDlg');
         closeOverlay('pdfDlg');
         closeOverlay('renameDlg');
-        if (score) closeOverlay('newDlg');
+        closeOverlay('rowDlg');
+        closeOverlay('newDlg');
       }
       return;
     }
+    if (libraryOpen()) return;
     const mod = e.metaKey || e.ctrlKey;
     const key = e.key.toLowerCase();
     if (mod && key === 'z') {
@@ -321,7 +444,7 @@ export function startApp(): void {
       redo();
     } else if (mod && key === 's') {
       e.preventDefault();
-      save();
+      void exportOpenScore();
     } else if (!mod && (e.key === 'ArrowLeft' || e.key === 'PageUp')) {
       showPage(pageIndex - 1);
     } else if (!mod && (e.key === 'ArrowRight' || e.key === 'PageDown')) {
@@ -336,7 +459,7 @@ export function startApp(): void {
   document.addEventListener(
     'touchmove',
     e => {
-      if (!(e.target as Element).closest('#toolbar, .card')) e.preventDefault();
+      if (!(e.target as Element).closest('#toolbar, .card, #library')) e.preventDefault();
     },
     { passive: false },
   );
@@ -353,27 +476,29 @@ export function startApp(): void {
   });
   document.addEventListener('dragstart', e => e.preventDefault());
 
-  window.addEventListener('beforeunload', e => {
-    if (score && dirty) {
-      e.preventDefault();
-      e.returnValue = '';   // older Safari shows the warning only when this is set
-    }
-  });
-  // iPad Safari does not reliably fire unload events, so the draft is written when the page is hidden.
+  // iPad Safari does not reliably fire unload events, so the score is written when the page is hidden.
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       stage.finishInput();
-      void draft.flush();
+      void saver.flush();
     }
   });
-  window.addEventListener('pagehide', () => void draft.flush());
+  window.addEventListener('pagehide', () => void saver.flush());
 
   // ---------------------------------------------------------------- start
 
   refreshUI();
-  void readDraft().then(saved => {
-    if (score) return;   // the user was faster than the browser storage
-    if (saved) setScore(saved.score, saved.dirty);
-    else showNewDialog();
-  });
+  // Ask the browser not to delete the scores when the device runs low on space.
+  void navigator.storage?.persist?.().catch(() => {});
+  void (async () => {
+    let last: string | null = null;
+    try {
+      last = localStorage.getItem(OPEN_KEY);
+    } catch {
+      // Start on the list of scores.
+    }
+    const stored = last ? await loadScore(last) : null;
+    if (last && stored) openScore(last, stored);
+    else await showLibrary();
+  })();
 }

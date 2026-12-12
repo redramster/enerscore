@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" type="image/png" href="/icon-192.png">
 <title>Enerscore</title>
 </head>
 <body>
@@ -13,7 +17,7 @@
   <div id="toolbar">
     <button class="tb" id="menuBtn" title="Score menu" aria-label="Score menu">
       <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
-      <span id="scoreName"></span><span id="dirtyDot" title="Unsaved changes"></span>
+      <span id="scoreName"></span>
     </button>
     <span class="sep"></span>
     <button class="tb" data-pen="0" title="Pen, thin" aria-label="Pen, thin"><svg viewBox="0 0 24 24"><path stroke-width="1.1" d="M4 16c3-9 5-9 7-3s4 5 9-5"/></svg></button>
@@ -42,15 +46,44 @@
   </div>
 
   <div id="menu">
-    <button id="mNew">New score…</button>
-    <button id="mOpen">Open…</button>
+    <button id="mLibrary">All scores</button>
     <button id="mRename">Rename…</button>
-    <button id="mSave">Save <span class="hint">.score.json</span></button>
+    <button id="mExport">Export score file <span class="hint">.score.json</span></button>
     <button id="mPdf">PDF…</button>
+  </div>
+
+  <!-- The list of scores. It is the start screen. -->
+  <div id="library">
+    <div class="libInner">
+      <div class="libHead">
+        <h1>Scores</h1>
+        <button type="button" class="btn" id="libImport">Import…</button>
+        <button type="button" class="btn primary" id="libNew">New score</button>
+      </div>
+      <div id="libList"></div>
+      <p class="note" id="libEmpty" hidden>No scores yet. Start a new score, or import a score file.</p>
+      <p class="note">Every change saves itself. The scores live in this browser on this device only, so export a score to keep a copy elsewhere.</p>
+    </div>
   </div>
 </div>
 
-<!-- New score. It is also the start screen when there is no score. -->
+<!-- Actions for one score in the list -->
+<div class="overlay" id="rowDlg">
+  <div class="card">
+    <h2 id="rowTitle"></h2>
+    <div class="choices">
+      <button type="button" class="btn primary" data-row="open">Open</button>
+      <button type="button" class="btn" data-row="rename">Rename…</button>
+      <button type="button" class="btn" data-row="duplicate">Duplicate</button>
+      <button type="button" class="btn" data-row="export">Export score file</button>
+      <button type="button" class="btn" data-row="pdf">PDF…</button>
+      <button type="button" class="btn danger" data-row="delete">Delete</button>
+      <button type="button" class="btn link" id="rowCancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- New score -->
 <div class="overlay" id="newDlg">
   <form class="card" id="newForm" autocomplete="off" novalidate>
     <h2>New score</h2>
@@ -76,9 +109,6 @@
     <div class="actions">
       <button type="button" class="btn" id="newCancel">Cancel</button>
       <button type="submit" class="btn primary">Create</button>
-    </div>
-    <div class="startExtra" id="startExtra">
-      <button type="button" class="btn link" id="startOpen">Open a saved score…</button>
     </div>
   </form>
 </div>
