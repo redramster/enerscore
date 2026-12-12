@@ -68,6 +68,42 @@ describe('History', () => {
     expect(h.canRedo).toBe(false);
   });
 
+  it('undoes and redoes a rename', () => {
+    const score = createScore('Old');
+    const h = new History();
+    h.exec(score, { type: 'rename', before: 'Old', after: 'New' });
+    expect(score.name).toBe('New');
+    h.undo(score);
+    expect(score.name).toBe('Old');
+    h.redo(score);
+    expect(score.name).toBe('New');
+  });
+
+  it('discards the last stroke without a way to redo it', () => {
+    const score = createScore('x');
+    const h = new History();
+    const a = stroke(1);
+    const dot = stroke(2);
+    h.exec(score, { type: 'addStroke', page: 0, stroke: a });
+    h.exec(score, { type: 'addStroke', page: 0, stroke: dot });
+    expect(h.discard(score, dot)).toBe(true);
+    expect(score.pages[0].strokes).toEqual([a]);
+    expect(h.canRedo).toBe(false);
+    h.undo(score);
+    expect(score.pages[0].strokes).toEqual([]);
+  });
+
+  it('discards nothing when the stroke is not the last action', () => {
+    const score = createScore('x');
+    const h = new History();
+    const a = stroke(1);
+    const b = stroke(2);
+    h.exec(score, { type: 'addStroke', page: 0, stroke: a });
+    h.exec(score, { type: 'addStroke', page: 0, stroke: b });
+    expect(h.discard(score, a)).toBe(false);
+    expect(score.pages[0].strokes).toEqual([a, b]);
+  });
+
   it('forgets everything on clear', () => {
     const score = createScore('x');
     const h = new History();
@@ -83,6 +119,12 @@ describe('pageToShow', () => {
     score.pages.push({ strokes: [] }, { strokes: [] });
     expect(pageToShow({ type: 'addStroke', page: 2, stroke: stroke(1) }, score, 0)).toBe(2);
     expect(pageToShow({ type: 'erase', page: 1, before: [], after: [] }, score, 0)).toBe(1);
+  });
+
+  it('stays on the current page after a rename', () => {
+    const score = createScore('x');
+    score.pages.push({ strokes: [] });
+    expect(pageToShow({ type: 'rename', before: 'x', after: 'y' }, score, 1)).toBe(1);
   });
 
   it('goes to the new page after add page, and stays inside the score after its undo', () => {

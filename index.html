@@ -44,6 +44,7 @@
   <div id="menu">
     <button id="mNew">New score…</button>
     <button id="mOpen">Open…</button>
+    <button id="mRename">Rename…</button>
     <button id="mSave">Save <span class="hint">.score.json</span></button>
     <button id="mPdf">PDF…</button>
   </div>
@@ -78,6 +79,21 @@
     </div>
     <div class="startExtra" id="startExtra">
       <button type="button" class="btn link" id="startOpen">Open a saved score…</button>
+    </div>
+  </form>
+</div>
+
+<!-- Rename -->
+<div class="overlay" id="renameDlg">
+  <form class="card" id="renameForm" autocomplete="off" novalidate>
+    <h2>Rename score</h2>
+    <div class="field">
+      <label for="fRename">Name</label>
+      <input type="text" id="fRename" maxlength="120" enterkeyhint="done">
+    </div>
+    <div class="actions">
+      <button type="button" class="btn" id="renameCancel">Cancel</button>
+      <button type="submit" class="btn primary">Rename</button>
     </div>
   </form>
 </div>

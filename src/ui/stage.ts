@@ -1,7 +1,9 @@
 import { eraseAlong } from '../eraser';
 import { InputPolicy, type Effect, type PointerKind } from '../input';
+import { inTitleBox } from '../layout';
 import { PAGE_H, PAGE_W, type Score, type Stroke } from '../model';
 import { canvasText, drawInkLayer, drawStaffLayer, setInkStyle } from '../render';
+import { isDoubleTap, isTap, type Tap } from '../tap';
 import { anchor, canvasRatio, fit, pageSize, placeAxis, presetZoom, PRESETS, zoomAbout, type Anchor, type Fit, type Preset } from '../view';
 import { $ } from './dom';
 
@@ -23,6 +25,11 @@ export type StageHost = {
   /** The user finished an eraser drag. The stage has already changed the page. */
   eraseDone(before: Stroke[], after: Stroke[]): void;
   zoomLabelChanged(label: string): void;
+  /**
+   * The user double tapped the score title. `firstTapStroke` is the dot that the first
+   * tap left with the pen, which the app must remove. The second tap left nothing.
+   */
+  titleDoubleTapped(firstTapStroke: Stroke | null): void;
 };
 
 /**
@@ -55,6 +62,10 @@ export class Stage {
   private eraseBefore: Stroke[] | null = null;
   private lastErase: [number, number] | null = null;
   private pageRect: DOMRect | null = null;
+  /** Where and when the drawing pointer landed, and how far it moved away from there. */
+  private press: { time: number; x: number; y: number; travel: number } | null = null;
+  /** The last tap on the score title, kept to see whether the next tap makes it a double tap. */
+  private lastTitleTap: (Tap & { stroke: Stroke | null }) | null = null;
   private inkFrame = 0;
 
   // Gesture in progress.
@@ -247,6 +258,7 @@ export class Stage {
       const events = e.getCoalescedEvents?.() ?? [];
       for (const ev of events.length ? events : [e]) {
         const [px, py] = this.toPage(ev);
+        if (this.press) this.press.travel = Math.max(this.press.travel, Math.hypot(px - this.press.x, py - this.press.y));
         if (this.stroke) this.addPenPoint(px, py);
         else if (this.eraseBefore) this.eraseTo(px, py);
       }
@@ -299,6 +311,7 @@ export class Stage {
     // A press outside the page draws nothing. The pointer still counts as the drawing
     // pointer, so it cannot start a stroke later when it moves onto the page.
     if (px < 0 || px > PAGE_W || py < 0 || py > PAGE_H) return;
+    this.press = { time: performance.now(), x: px, y: py, travel: 0 };
 
     const tool = this.host.tool();
     if (tool.kind === 'pen') {
@@ -354,10 +367,28 @@ export class Stage {
 
   private endDraw(cancel: boolean): void {
     const score = this.host.score();
+    const press = this.press;
+    this.press = null;
+
+    // A tap on the score title. The second one in a short time asks for a rename.
+    const now = performance.now();
+    const titleTap: Tap | null =
+      !cancel && press && score && isTap(now - press.time, press.travel) && inTitleBox(score, this.host.pageIndex(), press.x, press.y)
+        ? { time: now, x: press.x, y: press.y }
+        : null;
+    const first = this.lastTitleTap;
+    this.lastTitleTap = null;
+    if (titleTap && isDoubleTap(first, titleTap)) {
+      this.endDraw(true);   // the second tap leaves no mark
+      this.host.titleDoubleTapped(first!.stroke);
+      return;
+    }
+
     if (this.stroke) {
       const stroke = this.stroke;
       this.stroke = null;
       if (!cancel) this.host.strokeDone(stroke);
+      if (titleTap) this.lastTitleTap = { ...titleTap, stroke };
       this.redrawInk();
     } else if (this.eraseBefore && score) {
       const before = this.eraseBefore;
@@ -366,6 +397,7 @@ export class Stage {
       const page = score.pages[this.host.pageIndex()];
       if (cancel) page.strokes = before;
       else if (page.strokes !== before) this.host.eraseDone(before, page.strokes);
+      if (titleTap) this.lastTitleTap = { ...titleTap, stroke: null };
       this.redrawInk();
     }
   }

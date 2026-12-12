@@ -34,6 +34,14 @@ export function startApp(): void {
     zoomLabelChanged: label => {
       $('zoomBtn').textContent = label;
     },
+    titleDoubleTapped: firstTapStroke => {
+      if (score && firstTapStroke && history.discard(score, firstTapStroke)) {
+        stage.redrawInk();
+        draft.schedule();
+        refreshUI();
+      }
+      showRenameDialog();
+    },
   });
 
   // ---------------------------------------------------------------- state changes
@@ -79,6 +87,7 @@ export function startApp(): void {
     $<HTMLButtonElement>('redoBtn').disabled = !history.canRedo;
     $<HTMLButtonElement>('mSave').disabled = !has;
     $<HTMLButtonElement>('mPdf').disabled = !has;
+    $<HTMLButtonElement>('mRename').disabled = !has;
     $<HTMLButtonElement>('zoomBtn').disabled = !has;
     $<HTMLButtonElement>('eraserBtn').disabled = !has;
     document.querySelectorAll<HTMLButtonElement>('[data-pen]').forEach(b => {
@@ -201,6 +210,7 @@ export function startApp(): void {
   menuAction('mOpen', () => void open());
   menuAction('mSave', save);
   menuAction('mPdf', () => openOverlay('pdfDlg'));
+  menuAction('mRename', showRenameDialog);
 
   // ---------------------------------------------------------------- dialogs
 
@@ -249,6 +259,40 @@ export function startApp(): void {
     if (e.target === $('pdfDlg')) closeOverlay('pdfDlg');
   });
 
+  const renameInput = $<HTMLInputElement>('fRename');
+
+  function showRenameDialog(): void {
+    if (!score) return;
+    stage.finishInput();
+    renameInput.value = score.name;
+    renameInput.classList.remove('invalid');
+    openOverlay('renameDlg');
+    renameInput.focus();
+    renameInput.select();
+  }
+
+  renameInput.addEventListener('input', () => renameInput.classList.remove('invalid'));
+  $('renameForm').addEventListener('submit', e => {
+    e.preventDefault();
+    if (!score) return;
+    const name = renameInput.value.trim();
+    if (!name) {
+      renameInput.classList.add('invalid');
+      renameInput.focus();
+      return;
+    }
+    renameInput.blur();   // hide the iPad keyboard
+    closeOverlay('renameDlg');
+    if (name === score.name) return;
+    history.exec(score, { type: 'rename', before: score.name, after: name });
+    changed();
+    stage.redrawStaff();
+  });
+  $('renameCancel').addEventListener('click', () => closeOverlay('renameDlg'));
+  $('renameDlg').addEventListener('pointerdown', e => {
+    if (e.target === $('renameDlg')) closeOverlay('renameDlg');
+  });
+
   initQrDialog();
 
   // ---------------------------------------------------------------- keyboard (desktop)
@@ -261,6 +305,7 @@ export function startApp(): void {
       if (e.key === 'Escape') {
         closeOverlay('qrDlg');
         closeOverlay('pdfDlg');
+        closeOverlay('renameDlg');
         if (score) closeOverlay('newDlg');
       }
       return;

@@ -1,4 +1,5 @@
 import { PAGE_H, PAGE_W, type Score } from './model';
+import { clamp } from './util';
 
 /** Distance between two stave lines, mm. */
 export const STAVE_SPACE = 2;
@@ -59,4 +60,15 @@ export function layout(score: Score, pageIndex: number): PageLayout {
     systems,
     pageNumber: { text: String(pageIndex + 1), x: PAGE_W / 2, y: PAGE_H - 9, size: 3, maxWidth: 30, bold: false },
   };
+}
+
+/**
+ * True when the page point (x, y) is on the score title. The width of the text is an
+ * estimate, because the layout has no font to measure with.
+ */
+export function inTitleBox(score: Score, pageIndex: number, x: number, y: number): boolean {
+  const { title } = layout(score, pageIndex);
+  if (!title) return false;
+  const halfWidth = clamp(title.text.length * title.size * 0.55, 30, title.maxWidth) / 2;
+  return Math.abs(x - title.x) <= halfWidth && y >= title.y - title.size * 1.3 && y <= title.y + title.size * 0.5;
 }

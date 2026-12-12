@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { layout, STAVE_HEIGHT, STAVE_SPACE } from './layout';
+import { inTitleBox, layout, STAVE_HEIGHT, STAVE_SPACE } from './layout';
 import { createScore, PAGE_H, PAGE_W } from './model';
 
 describe('layout', () => {
@@ -59,5 +59,34 @@ describe('layout', () => {
 
   it('numbers the pages from 1', () => {
     expect(layout(createScore('x'), 2).pageNumber.text).toBe('3');
+  });
+});
+
+describe('inTitleBox', () => {
+  const score = createScore('Prelude');
+  const title = layout(score, 0).title!;
+
+  it('holds the title text on page 1', () => {
+    expect(inTitleBox(score, 0, title.x, title.y - title.size / 2)).toBe(true);
+    expect(inTitleBox(score, 0, title.x - 10, title.y - 1)).toBe(true);
+  });
+
+  it('does not hold the staves or the page margins', () => {
+    const sys = layout(score, 0).systems[0];
+    expect(inTitleBox(score, 0, title.x, sys.top)).toBe(false);
+    expect(inTitleBox(score, 0, title.x, 2)).toBe(false);
+    expect(inTitleBox(score, 0, 5, title.y - 1)).toBe(false);
+  });
+
+  it('is wider for a longer name, up to the width that the title can take', () => {
+    const long = createScore('A very long name for a piece of music, in three movements');
+    const x = title.x - 60;
+    expect(inTitleBox(score, 0, x, title.y - 1)).toBe(false);
+    expect(inTitleBox(long, 0, x, title.y - 1)).toBe(true);
+    expect(inTitleBox(long, 0, title.x - title.maxWidth / 2 - 5, title.y - 1)).toBe(false);
+  });
+
+  it('does not exist on a page without a title', () => {
+    expect(inTitleBox(score, 1, title.x, title.y - 1)).toBe(false);
   });
 });
