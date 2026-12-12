@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import { PAGE_H, PAGE_W } from './model';
+import { anchor, canvasRatio, clampZoom, fit, MAX_CANVAS_PX, pageSize, placeAxis, presetZoom, ZOOM_MAX, zoomAbout } from './view';
+
+// An 11-inch iPad in landscape, below the toolbar.
+const LANDSCAPE = fit(1180, 768);
+// The same iPad in portrait.
+const PORTRAIT = fit(820, 1128);
+
+describe('fit', () => {
+  it('measures the scale that fills the width and the scale that shows the whole page', () => {
+    expect(LANDSCAPE.kWidth).toBeCloseTo((1180 - 2 * LANDSCAPE.pad) / PAGE_W);
+    expect(LANDSCAPE.kPage).toBeCloseTo((768 - 2 * LANDSCAPE.pad) / PAGE_H);
+    expect(LANDSCAPE.kPage).toBeLessThan(LANDSCAPE.kWidth);
+  });
+
+  it('never makes the whole-page scale larger than the full-width scale', () => {
+    const tall = fit(400, 2000);
+    expect(tall.kPage).toBe(tall.kWidth);
+  });
+});
+
+describe('zoom', () => {
+  it('is 1 at the default, which fills the width', () => {
+    expect(presetZoom('width', LANDSCAPE)).toBe(1);
+    expect(pageSize(1, LANDSCAPE).w).toBe(Math.floor(PAGE_W * LANDSCAPE.kWidth));
+  });
+
+  it('has a large preset and a whole-page preset', () => {
+    expect(presetZoom('large', LANDSCAPE)).toBe(1.5);
+    const z = presetZoom('page', LANDSCAPE);
+    const { h } = pageSize(z, LANDSCAPE);
+    expect(h).toBeLessThanOrEqual(768 - 2 * LANDSCAPE.pad);
+    expect(h).toBeGreaterThan(768 - 2 * LANDSCAPE.pad - 2);
+  });
+
+  it('stays between the whole page and three times the width', () => {
+    expect(clampZoom(0.01, LANDSCAPE)).toBeCloseTo(LANDSCAPE.kPage / LANDSCAPE.kWidth);
+    expect(clampZoom(50, LANDSCAPE)).toBe(ZOOM_MAX);
+    expect(clampZoom(1.7, LANDSCAPE)).toBe(1.7);
+  });
+
+  it('keeps the A4 proportions of the page', () => {
+    const { w, h } = pageSize(1.3, PORTRAIT);
+    expect(h / w).toBeCloseTo(PAGE_H / PAGE_W, 2);
+  });
+});
+
+describe('placeAxis', () => {
+  it('centres a page that fits', () => {
+    expect(placeAxis(0, 400, 1000, 14)).toBe(300);
+    expect(placeAxis(-500, 400, 1000, 14)).toBe(300);
+  });
+
+  it('keeps a larger page from leaving the screen', () => {
+    // Page of 2000 in a stage of 1000 with a margin of 14: from 14 down to 1000 - 2000 - 14.
+    expect(placeAxis(500, 2000, 1000, 14)).toBe(14);
+    expect(placeAxis(-5000, 2000, 1000, 14)).toBe(-1014);
+    expect(placeAxis(-300, 2000, 1000, 14)).toBe(-300);
+  });
+});
+
+describe('zoomAbout', () => {
+  it('keeps the page point under the fingers', () => {
+    const start = { x: 14, y: 14, ...pageSize(1, LANDSCAPE) };
+    const a = anchor(600, 300, start.x, start.y, start.w, start.h);
+    const next = zoomAbout(2, LANDSCAPE, 600, 300, a);
+    // The same fraction of the page is still at (600, 300).
+    expect((600 - next.x) / next.w).toBeCloseTo(a.fx, 3);
+    expect((300 - next.y) / next.h).toBeCloseTo(a.fy, 3);
+    expect(next.z).toBe(2);
+  });
+
+  it('follows the fingers when they move while they pinch', () => {
+    const start = { x: 14, y: 14, ...pageSize(1, LANDSCAPE) };
+    const a = anchor(600, 300, start.x, start.y, start.w, start.h);
+    const next = zoomAbout(1, LANDSCAPE, 650, 340, a);
+    expect(next.x).toBeCloseTo(start.x + 50);
+    expect(next.y).toBeCloseTo(start.y + 40);
+  });
+
+  it('clamps the zoom', () => {
+    const a = anchor(0, 0, 0, 0, 100, 100);
+    expect(zoomAbout(99, LANDSCAPE, 0, 0, a).z).toBe(ZOOM_MAX);
+  });
+});
+
+describe('canvasRatio', () => {
+  it('uses the device pixel ratio for a normal page', () => {
+    expect(canvasRatio(1152, 1629, 2)).toBe(2);
+  });
+
+  it('lowers the ratio for a zoomed page so the canvas stays under the pixel limit', () => {
+    const w = 3456;
+    const h = 4888;
+    const r = canvasRatio(w, h, 2);
+    expect(r).toBeLessThan(2);
+    expect(w * r * h * r).toBeLessThanOrEqual(MAX_CANVAS_PX * 1.001);
+  });
+});

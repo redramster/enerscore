@@ -1,0 +1,29 @@
+{
+  "name": "enerscore",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "clefs": "node scripts/extract-clefs.mjs"
+  },
+  "dependencies": {
+    "jspdf": "^4.2.1",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/qrcode": "^1.5.6",
+    "@vexflow-fonts/bravura": "^1.0.2",
+    "fake-indexeddb": "^6.2.9",
+    "opentype.js": "^2.0.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2",
+    "vitest": "^4.1.12"
+  }
+}

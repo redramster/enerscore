@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Enerscore</title>
+</head>
+<body>
+
+<div id="app">
+  <div id="toolbar">
+    <button class="tb" id="menuBtn" title="Score menu" aria-label="Score menu">
+      <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      <span id="scoreName"></span><span id="dirtyDot" title="Unsaved changes"></span>
+    </button>
+    <span class="sep"></span>
+    <button class="tb" data-pen="0" title="Pen, thin" aria-label="Pen, thin"><svg viewBox="0 0 24 24"><path stroke-width="1.1" d="M4 16c3-9 5-9 7-3s4 5 9-5"/></svg></button>
+    <button class="tb" data-pen="1" title="Pen, medium" aria-label="Pen, medium"><svg viewBox="0 0 24 24"><path stroke-width="2.3" d="M4 16c3-9 5-9 7-3s4 5 9-5"/></svg></button>
+    <button class="tb" data-pen="2" title="Pen, thick" aria-label="Pen, thick"><svg viewBox="0 0 24 24"><path stroke-width="3.8" d="M4 16c3-9 5-9 7-3s4 5 9-5"/></svg></button>
+    <button class="tb" id="eraserBtn" title="Eraser" aria-label="Eraser"><svg viewBox="0 0 24 24"><path d="M14.5 4.5l5 5-9 9h-4L3.5 15.5z"/><path d="M9 10l5 5"/><path d="M10.5 18.5H20"/></svg></button>
+    <span class="sep"></span>
+    <button class="tb" id="undoBtn" title="Undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M8 5L3 10l5 5"/><path d="M3 10h11a5 5 0 0 1 0 10h-3"/></svg></button>
+    <button class="tb" id="redoBtn" title="Redo" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="M16 5l5 5-5 5"/><path d="M21 10H10a5 5 0 0 0 0 10h3"/></svg></button>
+    <span class="grow"></span>
+    <button class="tb" id="prevBtn" title="Previous page" aria-label="Previous page"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <span id="pageInfo"></span>
+    <button class="tb" id="nextBtn" title="Next page" aria-label="Next page"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    <button class="tb" id="addPageBtn" title="Add page" aria-label="Add page"><svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M12 10.5v6M9 13.5h6"/></svg></button>
+    <span class="sep"></span>
+    <button class="tb" id="zoomBtn" title="Page size on screen" aria-label="Page size on screen">Wide</button>
+    <button class="tb quiet" id="qrBtn" title="Open on iPad (QR code)" aria-label="Open on iPad (QR code)"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2M20 14v2M14 20h2M18 18h2v2"/></svg></button>
+  </div>
+
+  <div id="stage">
+    <div id="page">
+      <canvas id="staff"></canvas>
+      <canvas id="ink"></canvas>
+      <div id="eraserCursor"></div>
+    </div>
+  </div>
+
+  <div id="menu">
+    <button id="mNew">New score…</button>
+    <button id="mOpen">Open…</button>
+    <button id="mSave">Save <span class="hint">.score.json</span></button>
+    <button id="mPdf">PDF…</button>
+  </div>
+</div>
+
+<!-- New score. It is also the start screen when there is no score. -->
+<div class="overlay" id="newDlg">
+  <form class="card" id="newForm" autocomplete="off" novalidate>
+    <h2>New score</h2>
+    <div class="field">
+      <label for="fName">Name</label>
+      <input type="text" id="fName" maxlength="120" placeholder="Title of the score" enterkeyhint="done">
+    </div>
+    <div class="field">
+      <span class="label">Arrangement</span>
+      <div class="seg">
+        <label><input type="radio" name="arr" value="single" checked><span>1 stave</span></label>
+        <label><input type="radio" name="arr" value="piano"><span>2 staves (piano)</span></label>
+      </div>
+    </div>
+    <div class="field">
+      <label for="fBars">Bars per line</label>
+      <div class="stepper">
+        <button type="button" id="barsMinus" aria-label="Fewer bars">−</button>
+        <input type="number" id="fBars" inputmode="numeric" min="1" max="16" value="4">
+        <button type="button" id="barsPlus" aria-label="More bars">+</button>
+      </div>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn" id="newCancel">Cancel</button>
+      <button type="submit" class="btn primary">Create</button>
+    </div>
+    <div class="startExtra" id="startExtra">
+      <button type="button" class="btn link" id="startOpen">Open a saved score…</button>
+    </div>
+  </form>
+</div>
+
+<!-- PDF paper size -->
+<div class="overlay" id="pdfDlg">
+  <div class="card">
+    <h2>PDF</h2>
+    <div class="choices">
+      <button type="button" class="btn primary" data-paper="a4">A4</button>
+      <button type="button" class="btn" data-paper="letter">Letter</button>
+      <button type="button" class="btn link" id="pdfCancel">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- QR code -->
+<div class="overlay" id="qrDlg">
+  <div class="card">
+    <h2>Open on iPad</h2>
+    <div id="qrBox"><canvas id="qrCanvas" width="220" height="220"></canvas></div>
+    <div id="qrAddrText" class="selectable"></div>
+    <p class="note" id="qrLocalNote" style="text-align:center" hidden>This address works only on this computer. Start the app with <b>npm run dev</b> to get an address for the iPad.</p>
+    <p class="note" style="text-align:center">The code opens the app only. It does not transfer the score.</p>
+    <div class="actions"><button type="button" class="btn primary" id="qrClose">Done</button></div>
+  </div>
+</div>
+
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

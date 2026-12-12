@@ -1,0 +1,159 @@
+import { CLEF_PATHS } from './clefs';
+import { layout, STAVE_SPACE, type ClefType, type TextLayout } from './layout';
+import type { Score, Stroke } from './model';
+
+export const STAFF_COLOR = '#222';
+export const INK_COLOR = '#111';
+export const TITLE_FONT = "'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif";
+
+/**
+ * The part of the canvas 2D API that the drawing code uses. A canvas context has it,
+ * and so does the jsPDF `context2d` object, so the screen and the PDF share one
+ * drawing routine. Coordinates are page units (mm).
+ */
+export type DrawContext = Pick<
+  CanvasRenderingContext2D,
+  'beginPath' | 'closePath' | 'moveTo' | 'lineTo' | 'quadraticCurveTo' | 'bezierCurveTo' | 'arc' | 'stroke' | 'fill'
+> & {
+  lineWidth: number;
+  strokeStyle: unknown;
+  fillStyle: unknown;
+  lineCap: unknown;
+  lineJoin: unknown;
+};
+
+/**
+ * Draws one text, centred on x. Text is separate from DrawContext because the screen
+ * and the PDF draw it in different ways: the standard PDF fonts cover only Latin
+ * letters, and a score name can be in any script.
+ */
+export type TextPainter = (t: TextLayout) => void;
+
+/** A TextPainter for a canvas context. It shrinks a text that is wider than its maxWidth. */
+export function canvasText(ctx: CanvasRenderingContext2D): TextPainter {
+  return t => {
+    const font = (size: number) => `${t.bold ? '600 ' : ''}${size.toFixed(3)}px ${TITLE_FONT}`;
+    ctx.fillStyle = STAFF_COLOR;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    // Measure at a large size: browsers round small font sizes.
+    ctx.font = font(100);
+    const width = (ctx.measureText(t.text).width / 100) * t.size;
+    ctx.font = font(width > t.maxWidth ? (t.size * t.maxWidth) / width : t.size);
+    ctx.fillText(t.text, t.x, t.y);
+  };
+}
+
+/** Line of the stave that holds the clef origin, counted from the top line. */
+const CLEF_LINE: Record<ClefType, number> = { G: 3, F: 1 };
+
+function drawClef(ctx: DrawContext, type: ClefType, x: number, staveTop: number): void {
+  const X = (u: number) => x + u * STAVE_SPACE;
+  const baseline = staveTop + CLEF_LINE[type] * STAVE_SPACE;
+  const Y = (v: number) => baseline - v * STAVE_SPACE;   // the outline has y upward
+  ctx.fillStyle = STAFF_COLOR;
+  ctx.beginPath();
+  for (const c of CLEF_PATHS[type]) {
+    if (c[0] === 'M') ctx.moveTo(X(c[1]), Y(c[2]));
+    else if (c[0] === 'L') ctx.lineTo(X(c[1]), Y(c[2]));
+    else if (c[0] === 'C') ctx.bezierCurveTo(X(c[1]), Y(c[2]), X(c[3]), Y(c[4]), X(c[5]), Y(c[6]));
+    else if (c[0] === 'Q') ctx.quadraticCurveTo(X(c[1]), Y(c[2]), X(c[3]), Y(c[4]));
+    else ctx.closePath();
+  }
+  ctx.fill();
+}
+
+/** The brace that joins the two staves of a piano system. Its point is at xRight - 3. */
+function drawBrace(ctx: DrawContext, xRight: number, yTop: number, yBottom: number): void {
+  const w = 3;
+  const t = 1.5;   // thickness in the middle of each half
+  const h = yBottom - yTop;
+  const xl = xRight - w;
+  const ym = (yTop + yBottom) / 2;
+  ctx.fillStyle = STAFF_COLOR;
+  ctx.beginPath();
+  ctx.moveTo(xRight, yTop);
+  ctx.bezierCurveTo(xl + 0.2 * w, yTop + 0.1 * h, xRight - 0.1 * w, ym - 0.12 * h, xl, ym);
+  ctx.bezierCurveTo(xRight - 0.1 * w, ym + 0.12 * h, xl + 0.2 * w, yBottom - 0.1 * h, xRight, yBottom);
+  ctx.bezierCurveTo(xl + 0.2 * w + t, yBottom - 0.1 * h, xRight - 0.1 * w + t, ym + 0.12 * h, xl, ym);
+  ctx.bezierCurveTo(xRight - 0.1 * w + t, ym - 0.12 * h, xl + 0.2 * w + t, yTop + 0.1 * h, xRight, yTop);
+  ctx.closePath();
+  ctx.fill();
+}
+
+/** The printed part of a page: title, page number, staves, bar lines, braces and clefs. */
+export function drawStaffLayer(ctx: DrawContext, score: Score, pageIndex: number, text: TextPainter): void {
+  const L = layout(score, pageIndex);
+  if (L.title) text(L.title);
+  if (score.pages.length > 1) text(L.pageNumber);
+
+  for (const sys of L.systems) {
+    ctx.strokeStyle = STAFF_COLOR;
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'miter';
+
+    ctx.lineWidth = 0.18;
+    ctx.beginPath();
+    for (const st of sys.staves) {
+      for (let i = 0; i < 5; i++) {
+        ctx.moveTo(sys.x0, st.top + i * STAVE_SPACE);
+        ctx.lineTo(sys.x1, st.top + i * STAVE_SPACE);
+      }
+    }
+    ctx.stroke();
+
+    // Bar lines run through the whole system, so the two piano staves share them.
+    // They extend by half a stave line, so the corners are closed.
+    ctx.lineWidth = 0.28;
+    ctx.beginPath();
+    const xs = sys.piano ? [sys.x0, ...sys.barXs] : sys.barXs;
+    for (const x of xs) {
+      ctx.moveTo(x, sys.top - 0.09);
+      ctx.lineTo(x, sys.bottom + 0.09);
+    }
+    ctx.stroke();
+
+    if (sys.piano) drawBrace(ctx, sys.x0 - 0.9, sys.top, sys.bottom);
+    for (const st of sys.staves) drawClef(ctx, st.clef, sys.x0 + 1.6, st.top);
+  }
+}
+
+export function setInkStyle(ctx: DrawContext): void {
+  ctx.strokeStyle = INK_COLOR;
+  ctx.fillStyle = INK_COLOR;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+}
+
+/** A smooth curve through the points: quadratic segments between the midpoints. Call setInkStyle first. */
+export function drawStroke(ctx: DrawContext, s: Stroke): void {
+  const p = s.points;
+  const n = p.length / 2;
+  if (n === 1) {
+    ctx.beginPath();
+    ctx.arc(p[0], p[1], s.width / 2, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+  ctx.lineWidth = s.width;
+  ctx.beginPath();
+  ctx.moveTo(p[0], p[1]);
+  for (let i = 1; i < n - 1; i++) {
+    ctx.quadraticCurveTo(p[2 * i], p[2 * i + 1], (p[2 * i] + p[2 * i + 2]) / 2, (p[2 * i + 1] + p[2 * i + 3]) / 2);
+  }
+  ctx.lineTo(p[2 * n - 2], p[2 * n - 1]);
+  ctx.stroke();
+}
+
+/** The hand-drawn part of a page. */
+export function drawInkLayer(ctx: DrawContext, score: Score, pageIndex: number): void {
+  const strokes = score.pages[pageIndex].strokes;
+  if (strokes.length === 0) return;
+  setInkStyle(ctx);
+  for (const s of strokes) drawStroke(ctx, s);
+}
+
+export function drawPage(ctx: DrawContext, score: Score, pageIndex: number, text: TextPainter): void {
+  drawStaffLayer(ctx, score, pageIndex, text);
+  drawInkLayer(ctx, score, pageIndex);
+}

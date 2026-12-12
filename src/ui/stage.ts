@@ -1,0 +1,420 @@
+import { eraseAlong } from '../eraser';
+import { InputPolicy, type Effect, type PointerKind } from '../input';
+import { PAGE_H, PAGE_W, type Score, type Stroke } from '../model';
+import { canvasText, drawInkLayer, drawStaffLayer, setInkStyle } from '../render';
+import { anchor, canvasRatio, fit, pageSize, placeAxis, presetZoom, PRESETS, zoomAbout, type Anchor, type Fit, type Preset } from '../view';
+import { $ } from './dom';
+
+export const ERASER_RADIUS = 2.5;   // mm
+/** Pointer samples closer than this to the last point are dropped, mm. */
+const MIN_STEP = 0.15;
+const PALM_MS = 500;
+const PRESET_LABELS: Record<Preset, string> = { width: 'Wide', large: 'Large', page: 'Page' };
+
+export type Tool = { kind: 'pen'; width: number } | { kind: 'eraser' };
+
+/** What the stage needs from the app. */
+export type StageHost = {
+  score(): Score | null;
+  pageIndex(): number;
+  tool(): Tool;
+  /** The user finished a stroke. The stage has not added it to the score. */
+  strokeDone(stroke: Stroke): void;
+  /** The user finished an eraser drag. The stage has already changed the page. */
+  eraseDone(before: Stroke[], after: Stroke[]): void;
+  zoomLabelChanged(label: string): void;
+};
+
+/**
+ * The page on screen: two canvases (staves below, ink above), the zoom and position
+ * of the page, and the pointer input. The rules for the input are in InputPolicy and
+ * the maths for the view is in view.ts. This class connects them to the DOM.
+ */
+export class Stage {
+  private readonly stageEl = $('stage');
+  private readonly pageEl = $('page');
+  private readonly staffCanvas = $<HTMLCanvasElement>('staff');
+  private readonly inkCanvas = $<HTMLCanvasElement>('ink');
+  private readonly eraserCursor = $('eraserCursor');
+  private readonly staffCtx = this.staffCanvas.getContext('2d')!;
+  private readonly inkCtx = this.inkCanvas.getContext('2d')!;
+  private readonly policy = new InputPolicy(PALM_MS);
+
+  // View. Zoom is a multiple of the full-width size. A pinch sets `zoom`. The size
+  // button clears it, and the preset applies.
+  private fit: Fit = { kWidth: 1, kPage: 1, pad: 14 };
+  private preset: Preset = 'width';
+  private zoom: number | null = null;
+  private x = 0;
+  private y = 14;
+  private w = 0;
+  private h = 0;
+
+  // Drawing in progress.
+  private stroke: Stroke | null = null;
+  private eraseBefore: Stroke[] | null = null;
+  private lastErase: [number, number] | null = null;
+  private pageRect: DOMRect | null = null;
+  private inkFrame = 0;
+
+  // Gesture in progress.
+  private readonly touchPoints = new Map<number, [number, number]>();
+  private pinch: { distance: number; zoom: number; anchor: Anchor } | null = null;
+  /** The page box was resized and the canvases still have the old size. */
+  private stale = false;
+  private wheelTimer = 0;
+
+  constructor(private readonly host: StageHost) {
+    const s = this.stageEl;
+    s.addEventListener('pointerdown', e => this.onDown(e));
+    s.addEventListener('pointermove', e => this.onMove(e));
+    s.addEventListener('pointerup', e => this.onUp(e));
+    s.addEventListener('pointercancel', e => this.onUp(e));
+    s.addEventListener('pointerleave', () => {
+      if (!this.policy.drawing) this.eraserCursor.style.display = 'none';
+    });
+    s.addEventListener('wheel', e => this.onWheel(e), { passive: false });
+    window.addEventListener('blur', () => this.finishInput());
+    window.addEventListener('resize', () => this.refit());
+  }
+
+  // ---------------------------------------------------------------- view
+
+  private currentZoom(): number {
+    return this.zoom ?? presetZoom(this.preset, this.fit);
+  }
+
+  private zoomLabel(): string {
+    return this.zoom !== null ? `${Math.round(this.zoom * 100)}%` : PRESET_LABELS[this.preset];
+  }
+
+  /** Puts the page box at (x, y), kept on screen. */
+  private place(): void {
+    this.x = placeAxis(this.x, this.w, this.stageEl.clientWidth, this.fit.pad);
+    this.y = placeAxis(this.y, this.h, this.stageEl.clientHeight, this.fit.pad);
+    this.pageEl.style.left = `${Math.round(this.x)}px`;
+    this.pageEl.style.top = `${Math.round(this.y)}px`;
+  }
+
+  /** Sizes the page for the stage and the zoom, and draws both canvases at that size. */
+  refit(): void {
+    if (!this.host.score()) {
+      this.pageEl.style.display = 'none';
+      return;
+    }
+    const sw = this.stageEl.clientWidth;
+    const sh = this.stageEl.clientHeight;
+    if (sw < 20 || sh < 20) return;
+    this.fit = fit(sw, sh);
+    ({ w: this.w, h: this.h } = pageSize(this.currentZoom(), this.fit));
+    this.pageEl.style.display = 'block';
+    this.pageEl.style.width = `${this.w}px`;
+    this.pageEl.style.height = `${this.h}px`;
+    this.place();
+
+    const ratio = canvasRatio(this.w, this.h, window.devicePixelRatio || 1);
+    const pw = Math.round(this.w * ratio);
+    const ph = Math.round(this.h * ratio);
+    for (const canvas of [this.staffCanvas, this.inkCanvas]) {
+      if (canvas.width !== pw || canvas.height !== ph) {
+        canvas.width = pw;
+        canvas.height = ph;
+      }
+    }
+    const d = ERASER_RADIUS * 2 * (this.w / PAGE_W);
+    this.eraserCursor.style.width = this.eraserCursor.style.height = `${d}px`;
+    this.stale = false;
+    this.host.zoomLabelChanged(this.zoomLabel());
+    this.redraw();
+  }
+
+  /**
+   * Resizes the page box only, so a pinch stays smooth: the canvases stretch until
+   * refit() draws them again. The anchor stays under the stage point (cx, cy).
+   */
+  private zoomLive(z: number, cx: number, cy: number, a: Anchor): void {
+    const next = zoomAbout(z, this.fit, cx, cy, a);
+    this.zoom = next.z;
+    this.w = next.w;
+    this.h = next.h;
+    this.x = next.x;
+    this.y = next.y;
+    this.pageEl.style.width = `${this.w}px`;
+    this.pageEl.style.height = `${this.h}px`;
+    this.place();
+    this.stale = true;
+    this.host.zoomLabelChanged(this.zoomLabel());
+  }
+
+  /** The size button: the next preset, from the top of the page. */
+  nextPreset(): void {
+    this.finishInput();
+    this.preset = PRESETS[(PRESETS.indexOf(this.preset) + 1) % PRESETS.length];
+    this.zoom = null;
+    this.scrollToTop();
+    this.refit();
+  }
+
+  scrollToTop(): void {
+    this.y = this.fit.pad;
+    this.place();
+  }
+
+  // ---------------------------------------------------------------- drawing the page
+
+  private prepare(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D): void {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(canvas.width / PAGE_W, 0, 0, canvas.height / PAGE_H, 0, 0);   // from here on: page units (mm)
+  }
+
+  redrawStaff(): void {
+    const score = this.host.score();
+    if (!score) return;
+    this.prepare(this.staffCanvas, this.staffCtx);
+    drawStaffLayer(this.staffCtx, score, this.host.pageIndex(), canvasText(this.staffCtx));
+  }
+
+  redrawInk(): void {
+    const score = this.host.score();
+    if (!score) return;
+    this.prepare(this.inkCanvas, this.inkCtx);
+    drawInkLayer(this.inkCtx, score, this.host.pageIndex());
+  }
+
+  redraw(): void {
+    this.redrawStaff();
+    this.redrawInk();
+  }
+
+  private redrawInkSoon(): void {
+    if (this.inkFrame) return;
+    this.inkFrame = requestAnimationFrame(() => {
+      this.inkFrame = 0;
+      this.redrawInk();
+    });
+  }
+
+  // ---------------------------------------------------------------- pointer input
+
+  private kind(e: PointerEvent): PointerKind {
+    return e.pointerType === 'pen' ? 'pen' : e.pointerType === 'touch' ? 'touch' : 'mouse';
+  }
+
+  private onDown(e: PointerEvent): void {
+    if (!this.host.score()) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    if (e.pointerType === 'touch') this.touchPoints.set(e.pointerId, [e.clientX, e.clientY]);
+    try {
+      this.stageEl.setPointerCapture(e.pointerId);
+    } catch {
+      // The pointer cannot be captured. Input still works while it stays over the stage.
+    }
+    this.run(this.policy.down(e.pointerId, this.kind(e), performance.now()), e);
+  }
+
+  private onMove(e: PointerEvent): void {
+    const point = this.touchPoints.get(e.pointerId);
+    const dx = point ? e.clientX - point[0] : 0;
+    const dy = point ? e.clientY - point[1] : 0;
+    if (point) {
+      point[0] = e.clientX;
+      point[1] = e.clientY;
+    }
+
+    const role = this.policy.role(e.pointerId);
+    if (role === 'gesture') {
+      e.preventDefault();
+      if (this.policy.gesture === 'move') {
+        // Each finger contributes its share, so the page follows the middle of the fingers.
+        const n = this.policy.touchIds().length;
+        this.x += dx / n;
+        this.y += dy / n;
+        this.place();
+      } else if (this.policy.gesture === 'zoom' && this.pinch) {
+        const g = this.pinchGeometry();
+        if (g) this.zoomLive((this.pinch.zoom * g.distance) / this.pinch.distance, g.cx, g.cy, this.pinch.anchor);
+      }
+      return;
+    }
+    if (role === 'draw') {
+      e.preventDefault();
+      if (e.pointerType === 'mouse' && e.buttons === 0) {   // the button-up was missed
+        this.run(this.policy.up(e.pointerId, 'mouse', performance.now()), e);
+        return;
+      }
+      const events = e.getCoalescedEvents?.() ?? [];
+      for (const ev of events.length ? events : [e]) {
+        const [px, py] = this.toPage(ev);
+        if (this.stroke) this.addPenPoint(px, py);
+        else if (this.eraseBefore) this.eraseTo(px, py);
+      }
+      if (this.eraseBefore) this.moveEraserCursor(e);
+      return;
+    }
+    // Hover feedback for the eraser (mouse, and pens that report hover).
+    if (this.host.tool().kind === 'eraser' && e.pointerType !== 'touch' && !this.policy.drawing && this.host.score()) {
+      this.moveEraserCursor(e);
+    }
+  }
+
+  private onUp(e: PointerEvent): void {
+    this.touchPoints.delete(e.pointerId);
+    const effects = this.policy.up(e.pointerId, this.kind(e), performance.now(), e.type === 'pointercancel');
+    if (effects.length) e.preventDefault();
+    this.run(effects, e);
+    if (e.pointerType !== 'mouse') this.eraserCursor.style.display = 'none';
+  }
+
+  private run(effects: Effect[], e: PointerEvent | null): void {
+    for (const effect of effects) {
+      if (effect === 'startDraw' && e) this.beginDraw(e);
+      else if (effect === 'commitDraw') this.endDraw(false);
+      else if (effect === 'cancelDraw') this.endDraw(true);
+      else if (effect === 'startZoom') this.beginPinch();
+      else if (effect === 'endGesture') this.endGesture();
+      // startMove and stopGesture need no setup: onMove reads the gesture from the policy.
+    }
+  }
+
+  /** Commits what is in progress. Call it before the score or the page changes under the input. */
+  finishInput(): void {
+    this.run(this.policy.reset(), null);
+    this.touchPoints.clear();
+  }
+
+  // ---------------------------------------------------------------- pen and eraser
+
+  private toPage(e: { clientX: number; clientY: number }): [number, number] {
+    const r = this.pageRect!;
+    return [((e.clientX - r.left) / r.width) * PAGE_W, ((e.clientY - r.top) / r.height) * PAGE_H];
+  }
+
+  private beginDraw(e: PointerEvent): void {
+    const score = this.host.score();
+    if (!score) return;
+    this.pageRect = this.pageEl.getBoundingClientRect();
+    const [px, py] = this.toPage(e);
+    // A press outside the page draws nothing. The pointer still counts as the drawing
+    // pointer, so it cannot start a stroke later when it moves onto the page.
+    if (px < 0 || px > PAGE_W || py < 0 || py > PAGE_H) return;
+
+    const tool = this.host.tool();
+    if (tool.kind === 'pen') {
+      this.stroke = { width: tool.width, points: [px, py] };
+      setInkStyle(this.inkCtx);
+      this.inkCtx.beginPath();
+      this.inkCtx.arc(px, py, tool.width / 2, 0, Math.PI * 2);
+      this.inkCtx.fill();
+    } else {
+      this.eraseBefore = score.pages[this.host.pageIndex()].strokes;
+      this.lastErase = [px, py];
+      this.eraseTo(px, py);
+      this.moveEraserCursor(e);
+    }
+  }
+
+  private addPenPoint(px: number, py: number): void {
+    const stroke = this.stroke!;
+    const p = stroke.points;
+    const n = p.length / 2;
+    const lx = p[2 * n - 2];
+    const ly = p[2 * n - 1];
+    if ((px - lx) ** 2 + (py - ly) ** 2 < MIN_STEP ** 2) return;
+    p.push(px, py);
+    // Draw only the new piece of the curve. The full, clean redraw happens on lift.
+    const c = this.inkCtx;
+    c.lineWidth = stroke.width;
+    c.beginPath();
+    if (n === 1) {
+      c.moveTo(lx, ly);
+      c.lineTo(px, py);
+    } else {
+      const ax = p[2 * n - 4];
+      const ay = p[2 * n - 3];
+      c.moveTo(n === 2 ? ax : (ax + lx) / 2, n === 2 ? ay : (ay + ly) / 2);
+      c.quadraticCurveTo(lx, ly, (lx + px) / 2, (ly + py) / 2);
+      c.lineTo(px, py);
+    }
+    c.stroke();
+  }
+
+  private eraseTo(px: number, py: number): void {
+    const score = this.host.score()!;
+    const page = score.pages[this.host.pageIndex()];
+    const [lx, ly] = this.lastErase!;
+    const strokes = eraseAlong(page.strokes, lx, ly, px, py, ERASER_RADIUS);
+    this.lastErase = [px, py];
+    if (strokes !== page.strokes) {
+      page.strokes = strokes;
+      this.redrawInkSoon();
+    }
+  }
+
+  private endDraw(cancel: boolean): void {
+    const score = this.host.score();
+    if (this.stroke) {
+      const stroke = this.stroke;
+      this.stroke = null;
+      if (!cancel) this.host.strokeDone(stroke);
+      this.redrawInk();
+    } else if (this.eraseBefore && score) {
+      const before = this.eraseBefore;
+      this.eraseBefore = null;
+      this.lastErase = null;
+      const page = score.pages[this.host.pageIndex()];
+      if (cancel) page.strokes = before;
+      else if (page.strokes !== before) this.host.eraseDone(before, page.strokes);
+      this.redrawInk();
+    }
+  }
+
+  private moveEraserCursor(e: { clientX: number; clientY: number }): void {
+    const r = this.pageEl.getBoundingClientRect();
+    const d = ERASER_RADIUS * 2 * (r.width / PAGE_W);
+    this.eraserCursor.style.display = 'block';
+    this.eraserCursor.style.transform = `translate(${e.clientX - r.left - d / 2}px, ${e.clientY - r.top - d / 2}px)`;
+  }
+
+  hideEraserCursor(): void {
+    this.eraserCursor.style.display = 'none';
+  }
+
+  // ---------------------------------------------------------------- zoom and move
+
+  /** Distance between the two pinch fingers and their middle, in stage coordinates. */
+  private pinchGeometry(): { distance: number; cx: number; cy: number } | null {
+    const [a, b] = this.policy.touchIds().map(id => this.touchPoints.get(id));
+    if (!a || !b) return null;
+    const r = this.stageEl.getBoundingClientRect();
+    return { distance: Math.hypot(a[0] - b[0], a[1] - b[1]) || 1, cx: (a[0] + b[0]) / 2 - r.left, cy: (a[1] + b[1]) / 2 - r.top };
+  }
+
+  private beginPinch(): void {
+    const g = this.pinchGeometry();
+    this.pinch = g && { distance: g.distance, zoom: this.currentZoom(), anchor: anchor(g.cx, g.cy, this.x, this.y, this.w, this.h) };
+  }
+
+  private endGesture(): void {
+    this.pinch = null;
+    if (this.stale) this.refit();   // draw the canvases at the new size
+  }
+
+  private onWheel(e: WheelEvent): void {
+    if (!this.host.score()) return;
+    e.preventDefault();
+    if (e.ctrlKey) {   // a trackpad pinch, or Ctrl + wheel
+      const r = this.stageEl.getBoundingClientRect();
+      const cx = e.clientX - r.left;
+      const cy = e.clientY - r.top;
+      this.zoomLive(this.currentZoom() * Math.exp(-e.deltaY * 0.01), cx, cy, anchor(cx, cy, this.x, this.y, this.w, this.h));
+      clearTimeout(this.wheelTimer);
+      this.wheelTimer = window.setTimeout(() => this.refit(), 150);
+      return;
+    }
+    this.x -= e.deltaX;
+    this.y -= e.deltaY;
+    this.place();
+  }
+}

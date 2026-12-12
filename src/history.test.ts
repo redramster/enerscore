@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { History, pageToShow } from './history';
+import { createScore, type Stroke } from './model';
+
+const stroke = (x: number): Stroke => ({ width: 0.6, points: [x, 0, x, 10] });
+
+describe('History', () => {
+  it('starts with nothing to undo or redo', () => {
+    const h = new History();
+    expect(h.canUndo).toBe(false);
+    expect(h.canRedo).toBe(false);
+    expect(h.undo(createScore('x'))).toBeNull();
+    expect(h.redo(createScore('x'))).toBeNull();
+  });
+
+  it('undoes and redoes a stroke', () => {
+    const score = createScore('x');
+    const h = new History();
+    const a = stroke(1);
+    const b = stroke(2);
+    h.exec(score, { type: 'addStroke', page: 0, stroke: a });
+    h.exec(score, { type: 'addStroke', page: 0, stroke: b });
+    expect(score.pages[0].strokes).toEqual([a, b]);
+
+    h.undo(score);
+    expect(score.pages[0].strokes).toEqual([a]);
+    expect(h.canRedo).toBe(true);
+
+    h.redo(score);
+    expect(score.pages[0].strokes).toEqual([a, b]);
+    expect(h.canRedo).toBe(false);
+  });
+
+  it('undoes and redoes an eraser drag as one step', () => {
+    const score = createScore('x');
+    const h = new History();
+    const a = stroke(1);
+    const left = stroke(2);
+    const right = stroke(3);
+    score.pages[0].strokes = [left, right];
+    // The drag already changed the page. The history records what it did.
+    h.record({ type: 'erase', page: 0, before: [a], after: [left, right] });
+
+    h.undo(score);
+    expect(score.pages[0].strokes).toEqual([a]);
+    h.redo(score);
+    expect(score.pages[0].strokes).toEqual([left, right]);
+  });
+
+  it('undoes and redoes an added page', () => {
+    const score = createScore('x');
+    const h = new History();
+    h.exec(score, { type: 'addPage' });
+    expect(score.pages).toHaveLength(2);
+    h.undo(score);
+    expect(score.pages).toHaveLength(1);
+    h.redo(score);
+    expect(score.pages).toHaveLength(2);
+  });
+
+  it('clears redo when a new action comes', () => {
+    const score = createScore('x');
+    const h = new History();
+    h.exec(score, { type: 'addStroke', page: 0, stroke: stroke(1) });
+    h.undo(score);
+    expect(h.canRedo).toBe(true);
+    h.exec(score, { type: 'addStroke', page: 0, stroke: stroke(2) });
+    expect(h.canRedo).toBe(false);
+  });
+
+  it('forgets everything on clear', () => {
+    const score = createScore('x');
+    const h = new History();
+    h.exec(score, { type: 'addStroke', page: 0, stroke: stroke(1) });
+    h.clear();
+    expect(h.canUndo).toBe(false);
+  });
+});
+
+describe('pageToShow', () => {
+  it('goes to the page that a stroke or an eraser drag changed', () => {
+    const score = createScore('x');
+    score.pages.push({ strokes: [] }, { strokes: [] });
+    expect(pageToShow({ type: 'addStroke', page: 2, stroke: stroke(1) }, score, 0)).toBe(2);
+    expect(pageToShow({ type: 'erase', page: 1, before: [], after: [] }, score, 0)).toBe(1);
+  });
+
+  it('goes to the new page after add page, and stays inside the score after its undo', () => {
+    const score = createScore('x');
+    score.pages.push({ strokes: [] });
+    expect(pageToShow({ type: 'addPage' }, score, 0, 'redo')).toBe(1);
+    score.pages.pop();
+    expect(pageToShow({ type: 'addPage' }, score, 1, 'undo')).toBe(0);
+  });
+});

@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { createScore, fileName, parseScore, serializeScore } from './model';
+
+describe('createScore', () => {
+  it('defaults to one stave, four bars per line and one empty page', () => {
+    const s = createScore('Prelude');
+    expect(s).toEqual({ version: 1, name: 'Prelude', arrangement: 'single', barsPerLine: 4, pages: [{ strokes: [] }] });
+  });
+
+  it('keeps the chosen arrangement and bars per line', () => {
+    const s = createScore('Duet', 'piano', 3);
+    expect(s.arrangement).toBe('piano');
+    expect(s.barsPerLine).toBe(3);
+  });
+});
+
+describe('serializeScore and parseScore', () => {
+  it('give the same score back', () => {
+    const s = createScore('Étude', 'piano', 5);
+    s.pages[0].strokes.push({ width: 0.6, points: [10, 20, 30.5, 40.25] });
+    s.pages.push({ strokes: [{ width: 1, points: [1, 2] }] });
+    expect(parseScore(serializeScore(s))).toEqual(s);
+  });
+
+  it('round coordinates to 0.01 mm', () => {
+    const s = createScore('A');
+    s.pages[0].strokes.push({ width: 0.6, points: [10.123456, 20.987654] });
+    expect(parseScore(serializeScore(s)).pages[0].strokes[0].points).toEqual([10.12, 20.99]);
+  });
+});
+
+describe('parseScore', () => {
+  it('rejects text that is not JSON', () => {
+    expect(() => parseScore('not json')).toThrow(/not a score file/i);
+  });
+
+  it('rejects JSON that is not a version 1 score', () => {
+    expect(() => parseScore('{"version":2,"name":"x","pages":[{}]}')).toThrow(/not a score file/i);
+    expect(() => parseScore('[]')).toThrow(/not a score file/i);
+  });
+
+  it('rejects a score without a name or without pages', () => {
+    expect(() => parseScore('{"version":1,"name":" ","pages":[{}]}')).toThrow(/no name/i);
+    expect(() => parseScore('{"version":1,"name":"x","pages":[]}')).toThrow(/no pages/i);
+  });
+
+  it('repairs settings that are out of range and drops broken strokes', () => {
+    const s = parseScore(JSON.stringify({
+      version: 1, name: 'x', arrangement: 'organ', barsPerLine: 99,
+      pages: [{ strokes: [{ width: 0.6, points: [1, 2, 3] }, { width: -1, points: [1, 2] }, { points: ['a', 2] }] }],
+    }));
+    expect(s.arrangement).toBe('single');
+    expect(s.barsPerLine).toBe(16);
+    expect(s.pages[0].strokes).toEqual([{ width: 0.6, points: [1, 2] }]);
+  });
+});
+
+describe('fileName', () => {
+  it('uses the score name and replaces characters that file systems refuse', () => {
+    expect(fileName(createScore('Sonata: No. 1/2'))).toBe('Sonata_ No. 1_2.score.json');
+  });
+});

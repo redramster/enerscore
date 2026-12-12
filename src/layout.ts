@@ -1,0 +1,62 @@
+import { PAGE_H, PAGE_W, type Score } from './model';
+
+/** Distance between two stave lines, mm. */
+export const STAVE_SPACE = 2;
+export const STAVE_HEIGHT = 4 * STAVE_SPACE;
+
+export type ClefType = 'G' | 'F';
+export type StaveLayout = { top: number; clef: ClefType };
+export type SystemLayout = {
+  x0: number;
+  x1: number;
+  top: number;
+  bottom: number;
+  staves: StaveLayout[];
+  /** x of each bar line. The last one is at x1. */
+  barXs: number[];
+  piano: boolean;
+};
+export type TextLayout = { text: string; x: number; y: number; size: number; maxWidth: number; bold: boolean };
+export type PageLayout = { title: TextLayout | null; systems: SystemLayout[]; pageNumber: TextLayout };
+
+/** Width that the clef takes at the start of a line. The first bar is wider by this much. */
+const CLEF_WIDTH = 11;
+
+/**
+ * Where the staves, bar lines, clefs and texts of one page go. The score file does not
+ * store these: they follow from the score settings.
+ */
+export function layout(score: Score, pageIndex: number): PageLayout {
+  const piano = score.arrangement === 'piano';
+  const x0 = piano ? 20 : 15;
+  const x1 = PAGE_W - 13;
+  const top = pageIndex === 0 ? 46 : 26;
+  const bottomLimit = PAGE_H - 22;
+  const systemHeight = piano ? STAVE_HEIGHT * 2 + 7 * STAVE_SPACE : STAVE_HEIGHT;
+  const minPitch = systemHeight + (piano ? 19 : 17);
+  const available = bottomLimit - top;
+  const count = Math.max(1, Math.floor((available - systemHeight) / minPitch) + 1);
+  // Spread the systems over the page, but not so far that they look lost.
+  const pitch = count > 1 ? Math.min((available - systemHeight) / (count - 1), minPitch * 1.2) : 0;
+
+  const barWidth = (x1 - x0 - CLEF_WIDTH) / score.barsPerLine;
+  const barXs: number[] = [];
+  for (let i = 1; i <= score.barsPerLine; i++) barXs.push(x0 + CLEF_WIDTH + barWidth * i);
+
+  const systems: SystemLayout[] = [];
+  for (let i = 0; i < count; i++) {
+    const t = top + i * pitch;
+    const staves: StaveLayout[] = piano
+      ? [{ top: t, clef: 'G' }, { top: t + systemHeight - STAVE_HEIGHT, clef: 'F' }]
+      : [{ top: t, clef: 'G' }];
+    systems.push({ x0, x1, top: t, bottom: t + systemHeight, staves, barXs, piano });
+  }
+
+  return {
+    title: pageIndex === 0
+      ? { text: score.name, x: PAGE_W / 2, y: 25, size: 7, maxWidth: PAGE_W - 30, bold: true }
+      : null,
+    systems,
+    pageNumber: { text: String(pageIndex + 1), x: PAGE_W / 2, y: PAGE_H - 9, size: 3, maxWidth: 30, bold: false },
+  };
+}
