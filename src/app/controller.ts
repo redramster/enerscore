@@ -327,7 +327,7 @@ export class AppController {
     }
   }
 
-  /** A tap on a chord's letter changes major, minor, major seventh, minor seventh. A tap on its number opens the numbers. */
+  /** A tap on a chord's letter changes major, minor, seventh, minor seventh. A tap on its number opens the numbers. */
   private chordTapped(x: number, y: number): void {
     this.readLetterNow();
     const s = this.score!;

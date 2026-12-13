@@ -10,8 +10,8 @@ import { textStrokes, textWidth } from './glyphs';
 export type Root = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
 export const ROOTS: Root[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
 
-/** A tap on the letter goes major, minor, major seventh, minor seventh, and back. */
-const CYCLE = ['', 'm', 'maj7', 'm7'];
+/** A tap on the letter goes major, minor, seventh, minor seventh, and back. */
+const CYCLE = ['', 'm', '7', 'm7'];
 
 /** The choices that a tap on the number of a chord offers. */
 export const NUMBER_SUFFIXES = [

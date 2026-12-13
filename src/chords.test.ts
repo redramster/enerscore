@@ -47,8 +47,9 @@ describe('tap on a chord', () => {
     expect(findChordAt(strokes, c.right + 5, Y)).toBeNull();
   });
 
-  it('goes major, minor, major seventh, minor seventh, major', () => {
-    expect(['', 'm', 'maj7', 'm7'].map(nextSuffix)).toEqual(['m', 'maj7', 'm7', '']);
+  it('goes major, minor, seventh, minor seventh, major', () => {
+    expect(['', 'm', '7', 'm7'].map(nextSuffix)).toEqual(['m', '7', 'm7', '']);
+    expect(nextSuffix('maj7')).toBe('');
     expect(nextSuffix('9')).toBe('');
   });
 
