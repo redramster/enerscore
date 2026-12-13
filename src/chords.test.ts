@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chordStrokes, findChordAt, hasNumber, nextSuffix, NUMBER_SUFFIXES, placedChords, ROOTS, setSuffix } from './chords';
+import { chordStrokes, findChordAt, MENU_SUFFIXES, nextSuffix, placedChords, ROOTS, setSuffix } from './chords';
 import { hasGlyph } from './glyphs';
 import { createScore, parseScore, serializeScore, type Stroke } from './model';
 
@@ -9,14 +9,14 @@ const other: Stroke = { width: 0.6, points: [1, 1, 2, 2, 3, 3] };
 
 describe('the chord font', () => {
   it('has every letter and sign that a chord name uses', () => {
-    for (const s of [...ROOTS, ...NUMBER_SUFFIXES, 'dim', 'aug']) for (const ch of s) expect(hasGlyph(ch)).toBe(true);
+    for (const s of [...ROOTS, ...MENU_SUFFIXES]) for (const ch of s) expect(hasGlyph(ch)).toBe(true);
   });
 });
 
 describe('placedChords', () => {
   it('finds every root with every suffix, and where its strokes are', () => {
     for (const root of ROOTS) {
-      for (const suffix of ['', 'm', 'maj7', 'm7', ...NUMBER_SUFFIXES]) {
+      for (const suffix of MENU_SUFFIXES) {
         const strokes = [other, ...chordStrokes({ root, suffix }, X, Y), other];
         const [c, ...rest] = placedChords(strokes);
         expect(rest).toEqual([]);
@@ -53,11 +53,10 @@ describe('tap on a chord', () => {
     expect(nextSuffix('9')).toBe('');
   });
 
-  it('opens the numbers only for a suffix with a number in it', () => {
-    expect(hasNumber('maj7')).toBe(true);
-    expect(hasNumber('m7♭5')).toBe(true);
-    expect(hasNumber('m')).toBe(false);
-    expect(hasNumber('')).toBe(false);
+  it('tells a tap on the "m" of a minor chord as a tap on the suffix', () => {
+    const strokes = chordStrokes({ root: 'E', suffix: 'm' }, X, Y);
+    const [c] = placedChords(strokes);
+    expect(findChordAt(strokes, (c.rootRight + c.right) / 2, Y - 1)).toMatchObject({ on: 'suffix' });
   });
 
   it('changes the suffix in place and keeps the other strokes', () => {

@@ -13,12 +13,12 @@ export const ROOTS: Root[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
 /** A tap on the letter goes major, minor, seventh, minor seventh, and back. */
 const CYCLE = ['', 'm', '7', 'm7'];
 
-/** The choices that a tap on the number of a chord offers. */
-export const NUMBER_SUFFIXES = [
-  '7', 'maj7', 'm7', '6', 'm6', '9', 'maj9', 'm9', '11', '13', 'add9', '6/9',
-  '7sus4', 'sus2', 'sus4', '7♭5', '7♯5', '7♭9', '7♯9', 'm7♭5', 'dim7', 'm(maj7)',
+/** The choices that a tap on the part after the letter offers. "" is the major chord. */
+export const MENU_SUFFIXES = [
+  '', 'm', '7', 'maj7', 'm7', '6', 'm6', '9', 'maj9', 'm9', '11', '13', 'add9', '6/9',
+  '7sus4', 'sus2', 'sus4', '7♭5', '7♯5', '7♭9', '7♯9', 'm7♭5', 'dim', 'dim7', 'aug', 'm(maj7)',
 ];
-const ALL_SUFFIXES = [...new Set([...CYCLE, ...NUMBER_SUFFIXES, 'dim', 'aug'])];
+const ALL_SUFFIXES = [...new Set([...CYCLE, ...MENU_SUFFIXES])];
 
 /** Cap height of the root letter. The suffix is smaller. */
 const ROOT_SIZE = 2.25 * S;
@@ -40,11 +40,6 @@ export function chordName(c: Chord): string {
 export function nextSuffix(suffix: string): string {
   const i = CYCLE.indexOf(suffix);
   return i < 0 ? '' : CYCLE[(i + 1) % CYCLE.length];
-}
-
-/** True when a tap on the suffix opens the menu of numbers instead of the cycle. */
-export function hasNumber(suffix: string): boolean {
-  return /\d/.test(suffix);
 }
 
 /** The strokes of a chord whose root starts at x, with its baseline at y. */

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { RowAction } from '../app/controller';
-import { NUMBER_SUFFIXES } from '../chords';
+import { MENU_SUFFIXES } from '../chords';
 import type { Entry } from '../library';
 import { DEFAULT_BARS, MAX_BARS, MIN_BARS, type Arrangement } from '../model';
 import type { Paper } from '../pdf';
@@ -201,13 +201,13 @@ export function RemovePageDialog({ page, onRemove, onCancel }: { page: number; o
   );
 }
 
-export function ChordNumberDialog({ root, current, onPick, onCancel }: { root: string; current: string; onPick(suffix: string): void; onCancel(): void }) {
+export function ChordVariationsDialog({ root, current, onPick, onCancel }: { root: string; current: string; onPick(suffix: string): void; onCancel(): void }) {
   return (
     <Overlay onClose={onCancel}>
       <div className="card">
         <h2>{root + current}</h2>
         <div className="numbers">
-          {NUMBER_SUFFIXES.map(s => (
+          {MENU_SUFFIXES.map(s => (
             <button key={s} type="button" className={s === current ? 'on' : undefined} onClick={() => onPick(s)}>
               {root + s}
             </button>

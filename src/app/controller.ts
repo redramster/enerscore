@@ -12,7 +12,7 @@ import { recognizeRest, restStrokes } from '../rests';
 import { recognizeSign, signStrokes } from '../signs';
 import { changeSymbol, findSymbolAt } from '../symbols';
 import { stemFor } from '../stems';
-import { chordStrokes, findChordAt, hasNumber, nextSuffix, placedChords, setSuffix, type PlacedChord } from '../chords';
+import { chordStrokes, findChordAt, nextSuffix, placedChords, setSuffix, type PlacedChord } from '../chords';
 import { readLetter } from '../letters';
 import type { Stroke } from '../model';
 import type { Paper } from '../pdf';
@@ -35,7 +35,7 @@ export type Dialog =
   | { kind: 'pdf'; score: Score }
   | { kind: 'qr' }
   | { kind: 'removePage' }
-  | { kind: 'chordNumber'; page: number; chord: PlacedChord };
+  | { kind: 'chordVariations'; page: number; chord: PlacedChord };
 
 /** The chords tool draws letters that become chord names. */
 export type ToolKind = 'pen' | 'eraser' | 'chord';
@@ -327,7 +327,7 @@ export class AppController {
     }
   }
 
-  /** A tap on a chord's letter changes major, minor, seventh, minor seventh. A tap on its number opens the numbers. */
+  /** A tap on a chord's letter changes major, minor, seventh, minor seventh. A tap on the part after the letter opens the variations. */
   private chordTapped(x: number, y: number): void {
     this.readLetterNow();
     const s = this.score!;
@@ -335,17 +335,17 @@ export class AppController {
     const strokes = s.pages[page].strokes;
     const hit = findChordAt(strokes, x, y);
     if (!hit) return;
-    if (hit.on === 'suffix' && hasNumber(hit.chord.suffix)) return this.openDialog({ kind: 'chordNumber', page, chord: hit.chord });
+    if (hit.on === 'suffix' && hit.chord.suffix) return this.openDialog({ kind: 'chordVariations', page, chord: hit.chord });
     this.history.exec(s, { type: 'change', page, before: strokes.slice(), after: setSuffix(strokes, hit.chord, nextSuffix(hit.chord.suffix)) });
     this.changed();
   }
 
-  /** The choice in the numbers menu. */
-  setChordNumber(suffix: string): void {
+  /** The choice in the variations menu. */
+  setChordVariation(suffix: string): void {
     const d = this.dialog;
     const s = this.score;
     this.closeDialog();
-    if (!s || d?.kind !== 'chordNumber') return;
+    if (!s || d?.kind !== 'chordVariations') return;
     const strokes = s.pages[d.page].strokes;
     const chord = placedChords(strokes).find(c => c.start === d.chord.start && c.root === d.chord.root && c.suffix === d.chord.suffix);
     if (!chord || chord.suffix === suffix) return;
