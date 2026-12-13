@@ -24,4 +24,8 @@ describe('readScoreFile', () => {
     const s = await readScoreFile(new File([new Uint8Array(zip)], 'song.mxl'));
     expect(s.name).toBe('Song');
   });
+
+  it('names the files it can open when the file is something else', async () => {
+    await expect(readScoreFile(new File(['hello'], 'notes.txt'))).rejects.toThrow(/MusicXML/);
+  });
 });
