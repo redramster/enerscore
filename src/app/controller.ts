@@ -5,7 +5,7 @@ import { History, pageToShow, type Command } from '../history';
 import { addScore, deleteScore, duplicateScore, listScores, loadScore, markExported, renameScore, saveScore, type Entry } from '../library';
 import { createScore, fileName, PEN_WIDTHS, serializeScore, type Arrangement, type Score } from '../model';
 import { changeNote, findNoteAt, kindForTaps, noteStrokes } from '../notes';
-import { beamFor } from '../beams';
+import { beamFor, changeBeams, findBeamAt } from '../beams';
 import { changeFlags, findStemAt } from '../flags';
 import { recognizeRest, restStrokes } from '../rests';
 import { recognizeSign, signStrokes } from '../signs';
@@ -229,8 +229,8 @@ export class AppController {
   }
 
   /**
-   * A tap places a filled head, or changes what is under it: a placed note, the flags of a
-   * stem, a sign or a rest.
+   * A tap places a filled head, or changes what is under it: a placed note, a beam, the
+   * flags of a stem, a sign or a rest.
    * Quick repeat taps on a new note are one undo step with it.
    */
   private noteTapped(x: number, y: number, repeat: boolean): void {
@@ -250,12 +250,20 @@ export class AppController {
       }
     }
     const strokes = s.pages[page].strokes;
-    // A tap on a placed note, stem, sign or rest changes it. Notes come first: their hit area is small.
+    // A tap on a placed note, beam, stem, sign or rest changes it. Notes come first: their hit
+    // area is small. Beams come before stems, because a beam lies across the stem tips.
     const placed = findNoteAt(strokes, x, y);
-    const stem = placed ? null : findStemAt(strokes, x, y);
-    const symbol = placed || stem ? null : findSymbolAt(strokes, x, y);
-    if (placed || stem || symbol) {
-      const after = placed ? changeNote(strokes, placed) : stem ? changeFlags(strokes, stem) : changeSymbol(strokes, symbol!);
+    const beam = placed ? null : findBeamAt(strokes, x, y);
+    const stem = placed || beam ? null : findStemAt(strokes, x, y);
+    const symbol = placed || beam || stem ? null : findSymbolAt(strokes, x, y);
+    if (placed || beam || stem || symbol) {
+      const after = placed
+        ? changeNote(strokes, placed)
+        : beam
+          ? changeBeams(strokes, beam)
+          : stem
+            ? changeFlags(strokes, stem)
+            : changeSymbol(strokes, symbol!);
       this.history.exec(s, { type: 'change', page, before: strokes.slice(), after });
       this.note = null;
       this.changed();

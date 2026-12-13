@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { beamFor } from './beams';
+import { beamFor, changeBeams, findBeamAt } from './beams';
 import { STAVE_SPACE as S } from './layout';
-import type { Stroke } from './model';
+import { createScore, parseScore, serializeScore, type Stroke } from './model';
 import { noteStrokes } from './notes';
+import { restStrokes } from './rests';
 import { STEM_WIDTH, stemFor } from './stems';
 
 const Y = 60;
@@ -66,5 +67,62 @@ describe('beamFor', () => {
     expect(beamFor(line(a.x, a.y, b.x, b.y, -2.5), page)).toBeNull();
     expect(beamFor(line(a.x - 1, a.y, a.x + 1, a.y), page)).toBeNull();
     expect(beamFor(line(a.x, a.y, b.x, b.y), [])).toBeNull();
+  });
+});
+
+describe('tap on a beam', () => {
+  /** Two notes joined by a beam, as the app makes them. */
+  function beamed(up: boolean): Stroke[] {
+    const page = [...note(100, Y, up), ...note(112, Y, up)];
+    const a = tip(page[1]);
+    const b = tip(page[3]);
+    return [...page, beamFor(line(a.x, a.y, b.x, b.y), page)!];
+  }
+  const mid = (beam: Stroke) => ({ x: (beam.points[0] + beam.points[2]) / 2, y: (beam.points[1] + beam.points[3]) / 2 });
+  const tapBeam = (strokes: Stroke[], at: { x: number; y: number }) => changeBeams(strokes, findBeamAt(strokes, at.x, at.y)!);
+
+  it('goes from one beam to two, three, and back to one', () => {
+    const one = beamed(true);
+    const at = mid(one[4]);
+    expect(findBeamAt(one, at.x, at.y)).toMatchObject({ index: 4, beams: 1 });
+    const two = tapBeam(one, at);
+    expect(two).toHaveLength(6);
+    expect(findBeamAt(two, at.x, at.y)).toMatchObject({ beams: 2 });
+    const three = tapBeam(two, at);
+    expect(three).toHaveLength(7);
+    expect(findBeamAt(three, at.x, at.y)).toMatchObject({ beams: 3 });
+    expect(tapBeam(three, at)).toEqual(one);
+  });
+
+  it('adds the next beam toward the note heads, below for up stems and above for down stems', () => {
+    const up = beamed(true);
+    const [, , , , first, second] = tapBeam(up, mid(up[4]));
+    expect(second.points[1]).toBeCloseTo(first.points[1] + 0.75 * S, 5);
+    expect(second.points[0]).toBe(first.points[0]);
+    const down = beamed(false);
+    const [, , , , f2, s2] = tapBeam(down, mid(down[4]));
+    expect(s2.points[1]).toBeCloseTo(f2.points[1] - 0.75 * S, 5);
+  });
+
+  it('also takes a tap on the added beams', () => {
+    const two = tapBeam(beamed(true), mid(beamed(true)[4]));
+    expect(findBeamAt(two, mid(two[5]).x, mid(two[5]).y)).toMatchObject({ beams: 2 });
+  });
+
+  it('finds nothing away from a beam, and takes a half rest for no beam', () => {
+    const one = beamed(true);
+    const at = mid(one[4]);
+    expect(findBeamAt(one, at.x, at.y + 3)).toBeNull();
+    const half = restStrokes('half', 100, 60);
+    expect(findBeamAt(half, 100, 59.5)).toBeNull();
+  });
+
+  it('still knows the beams after the score is saved and opened again', () => {
+    const score = createScore('A');
+    const one = beamed(true).map(s => ({ ...s, points: s.points.map((v, i) => v + (i % 2 ? 0.0033 : 0.1234)) }));
+    const at = mid(one[4]);
+    score.pages[0].strokes = tapBeam(one, at);
+    const strokes = parseScore(serializeScore(score)).pages[0].strokes;
+    expect(findBeamAt(strokes, at.x, at.y)).toMatchObject({ beams: 2 });
   });
 });
