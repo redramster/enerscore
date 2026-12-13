@@ -5,6 +5,7 @@ import { History, pageToShow, type Command } from '../history';
 import { addScore, deleteScore, duplicateScore, listScores, loadScore, markExported, renameScore, saveScore, type Entry } from '../library';
 import { createScore, fileName, PEN_WIDTHS, serializeScore, type Arrangement, type Score } from '../model';
 import { changeNote, findNoteAt, kindForTaps, noteStrokes } from '../notes';
+import { recognizeSign, signStrokes } from '../signs';
 import { stemFor } from '../stems';
 import type { Paper } from '../pdf';
 import { deliver, type DeliverEnv } from '../share';
@@ -143,8 +144,13 @@ export class AppController {
       pageIndex: () => this.pageIndex,
       tool: () => (this.toolKind === 'pen' ? { kind: 'pen', width: PEN_WIDTHS[this.penIndex] } : { kind: 'eraser' }),
       strokeDone: drawn => {
-        const stroke = stemFor(drawn, this.score!.pages[this.pageIndex].strokes) ?? drawn;
-        this.history.exec(this.score!, { type: 'addStroke', page: this.pageIndex, stroke });
+        const page = this.pageIndex;
+        const stem = stemFor(drawn, this.score!.pages[page].strokes);
+        const sign = stem ? null : recognizeSign(drawn);
+        this.history.exec(
+          this.score!,
+          sign ? { type: 'addStrokes', page, strokes: signStrokes(sign.kind, sign.x, sign.y) } : { type: 'addStroke', page, stroke: stem ?? drawn },
+        );
         this.changed();
       },
       eraseDone: (before, after) => {
