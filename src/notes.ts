@@ -16,19 +16,19 @@ const HEAD_RY = 0.47 * STAVE_SPACE;
 /** Printed heads rise to the right. Negative, because page y goes down. */
 const TILT = (-20 * Math.PI) / 180;
 /** A filled head is a ring whose line is wider than its inner gap, so no hole is left. */
-const FILLED_WIDTH = HEAD_RY + 0.06;
-const EMPTY_WIDTH = 0.3;
+export const FILLED_WIDTH = HEAD_RY + 0.06;
+export const EMPTY_WIDTH = 0.3;
 const DOT_WIDTH = 0.4 * STAVE_SPACE;
 /** From the head center to the dot center. */
 const DOT_OFFSET = HEAD_RX + 0.4 * STAVE_SPACE + DOT_WIDTH / 2;
-const SAMPLES = 24;
+export const SAMPLES = 24;
 
 const REPEAT_MAX_GAP_MS = 450;
 /** Less than one stave space, so a quick tap on the next note of a chord makes a new note. */
 const REPEAT_MAX_DISTANCE = 0.75 * STAVE_SPACE;
 
 /** A tilted ellipse whose ink, with the given line width, has the size of a head. */
-function head(x: number, y: number, width: number): Stroke {
+export function head(x: number, y: number, width: number): Stroke {
   const rx = HEAD_RX - width / 2;
   const ry = HEAD_RY - width / 2;
   const cos = Math.cos(TILT);
