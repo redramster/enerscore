@@ -22,7 +22,7 @@ const BEND_SHARE = 0.08;
 const MAX_GAP = 1.2 * STAVE_SPACE;
 
 /** Where a stem joins the head: the outer edge on the right for an up stem, on the left for a down stem. */
-function joint(h: Head, up: boolean): { x: number; y: number } {
+export function joint(h: Head, up: boolean): { x: number; y: number } {
   const p = h.stroke.points;
   let best = 0;
   for (let i = 1; i < SAMPLES; i++) if (up ? p[2 * i] > p[2 * best] : p[2 * i] < p[2 * best]) best = i;

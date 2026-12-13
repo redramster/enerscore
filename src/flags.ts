@@ -61,6 +61,18 @@ export function placedStems(strokes: Stroke[]): Stem[] {
   return out;
 }
 
+/** The places of a stem's flags in the page's stroke list. */
+export function flagsOf(strokes: Stroke[], stem: Stem): number[] {
+  const out: number[] = [];
+  for (let k = 0; k < 2; k++) {
+    const want = flagStroke(stem.up, stem.x, stem.tipY, k);
+    const i = strokes.findIndex(f => same(f, want));
+    if (i < 0) break;
+    out.push(i);
+  }
+  return out;
+}
+
 /** The placed stem under a tap, with its flags, or null. */
 export function findStemAt(strokes: Stroke[], tx: number, ty: number): PlacedStem | null {
   let best: PlacedStem | null = null;
@@ -68,13 +80,7 @@ export function findStemAt(strokes: Stroke[], tx: number, ty: number): PlacedSte
   for (const { index, x, joinY, tipY, up } of placedStems(strokes)) {
     const gap = Math.abs(tx - x);
     if (gap > HIT || ty < Math.min(joinY, tipY) - 0.5 || ty > Math.max(joinY, tipY) + 0.5 || gap >= bestGap) continue;
-    const flagIndexes: number[] = [];
-    for (let k = 0; k < 2; k++) {
-      const want = flagStroke(up, x, tipY, k);
-      const i = strokes.findIndex(f => same(f, want));
-      if (i < 0) break;
-      flagIndexes.push(i);
-    }
+    const flagIndexes = flagsOf(strokes, { index, x, joinY, tipY, up });
     best = { index, x, tipY, up, flags: flagIndexes.length, flagIndexes };
     bestGap = gap;
   }

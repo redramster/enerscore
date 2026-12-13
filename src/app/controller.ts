@@ -6,6 +6,7 @@ import { addScore, deleteScore, duplicateScore, listScores, loadScore, markExpor
 import { layout, ledgerLines, snapToStave } from '../layout';
 import { cleanLine, createScore, fileName, PEN_WIDTHS, serializeScore, type Arrangement, type LineOptions, type Score } from '../model';
 import { changeNote, findNoteAt, kindForTaps, noteStrokes } from '../notes';
+import { dropNote, moveNote, noteParts, type NoteParts } from '../notemove';
 import { arcFor, findArcAt, toggleTriplet } from '../arcs';
 import { beamFor, changeBeams, findBeamAt } from '../beams';
 import { changeFlags, findStemAt } from '../flags';
@@ -90,6 +91,8 @@ export class AppController {
   private updateIfReady: () => void = () => {};
   /** The note that the last pen tap placed, so a quick repeat tap can change it. */
   private note: { command: Command; taps: number; x: number; y: number } | null = null;
+  /** A note being dragged: the page's strokes before, its parts, and how far it has moved. */
+  private noteDrag: { page: number; before: Stroke[]; parts: NoteParts; dx: number; dy: number } | null = null;
   /** The strokes of the letter being written with the chords tool. */
   private letter: { page: number; commands: Command[]; strokes: Stroke[]; timer: number } | null = null;
   private readonly history = new History();
@@ -190,6 +193,11 @@ export class AppController {
         this.emit();
       },
       noteTapped: (x, y, repeat) => this.noteTapped(x, y, repeat),
+      noteAt: (x, y) => this.toolKind === 'pen' && !!this.score && findNoteAt(this.score.pages[this.pageIndex].strokes, x, y) !== null,
+      pickUpNote: (x, y) => this.pickUpNote(x, y),
+      dragNote: (dx, dy) => this.dragNote(dx, dy),
+      dropNote: () => this.dropNote(),
+      cancelNoteDrag: () => this.cancelNoteDrag(),
       titleDoubleTapped: firstTapMarked => {
         if (this.score && firstTapMarked && this.note && this.history.discard(this.score, this.note.command)) {
           this.note = null;
@@ -308,6 +316,46 @@ export class AppController {
     this.history.exec(s, command);
     this.note = { command, taps: 1, x, y: pitchY };
     this.changed();
+  }
+
+  // ---------------------------------------------------------------- dragging a note
+
+  private pickUpNote(x: number, y: number): boolean {
+    const s = this.score;
+    if (!s || this.toolKind !== 'pen') return false;
+    const before = s.pages[this.pageIndex].strokes;
+    const parts = noteParts(before, s, this.pageIndex, x, y);
+    if (!parts) return false;
+    this.noteDrag = { page: this.pageIndex, before, parts, dx: 0, dy: 0 };
+    this.note = null;
+    return true;
+  }
+
+  private dragNote(dx: number, dy: number): void {
+    const d = this.noteDrag;
+    if (!d || !this.score) return;
+    d.dx = dx;
+    d.dy = dy;
+    this.score.pages[d.page].strokes = moveNote(d.before, d.parts, dx, dy);
+  }
+
+  /** The note lands on the nearest line or space. One undo puts it back. */
+  private dropNote(): void {
+    const d = this.noteDrag;
+    this.noteDrag = null;
+    const s = this.score;
+    if (!d || !s) return;
+    const after = dropNote(d.before, d.parts, d.dx, d.dy, s, d.page);
+    s.pages[d.page].strokes = d.before;
+    if (Math.hypot(d.dx, d.dy) < 0.3) return;
+    this.history.exec(s, { type: 'change', page: d.page, before: d.before.slice(), after });
+    this.changed();
+  }
+
+  private cancelNoteDrag(): void {
+    const d = this.noteDrag;
+    this.noteDrag = null;
+    if (d && this.score) this.score.pages[d.page].strokes = d.before;
   }
 
   // ---------------------------------------------------------------- chords

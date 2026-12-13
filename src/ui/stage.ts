@@ -33,7 +33,19 @@ export type StageHost = {
   noteTapped(x: number, y: number, repeat: boolean): void;
   /** firstTapMarked: the first of the two taps placed a note that the app must remove. */
   titleDoubleTapped(firstTapMarked: boolean): void;
+  /** True when a placed note is under the pen, so holding still there picks it up. */
+  noteAt(x: number, y: number): boolean;
+  /** Picks up the note under the pen. False when there is none. */
+  pickUpNote(x: number, y: number): boolean;
+  /** The picked-up note moved by (dx, dy) from where it was picked up. */
+  dragNote(dx: number, dy: number): void;
+  dropNote(): void;
+  cancelNoteDrag(): void;
 };
+
+/** Holding the pen this long, and this still, on a note picks it up. */
+const HOLD_MS = 350;
+const HOLD_STILL = 1;
 
 /**
  * The page on screen: two canvases (staves below, ink above), the zoom and position
@@ -66,6 +78,10 @@ export class Stage {
   private pageRect: DOMRect | null = null;
   /** Where and when the drawing pointer landed, and how far it moved away from there. */
   private press: { time: number; x: number; y: number; travel: number } | null = null;
+  /** A press on a note that may turn into a pickup if the pen stays still. */
+  private hold: { timer: number; x: number; y: number } | null = null;
+  /** The point where a note was picked up, while it is being dragged. */
+  private drag: { x: number; y: number } | null = null;
   /** The last tap on the score title, kept to see whether the next tap makes it a double tap. */
   private lastTitleTap: (Tap & { marked: boolean }) | null = null;
   private lastNoteTap: Tap | null = null;
@@ -259,9 +275,16 @@ export class Stage {
         return;
       }
       const events = e.getCoalescedEvents?.() ?? [];
+      if (this.drag) {
+        const [px, py] = this.toPage(e);
+        this.host.dragNote(px - this.drag.x, py - this.drag.y);
+        this.redrawInkSoon();
+        return;
+      }
       for (const ev of events.length ? events : [e]) {
         const [px, py] = this.toPage(ev);
         if (this.press) this.press.travel = Math.max(this.press.travel, Math.hypot(px - this.press.x, py - this.press.y));
+        if (this.hold && Math.hypot(px - this.hold.x, py - this.hold.y) > HOLD_STILL) this.cancelHold();
         if (this.stroke) this.addPenPoint(px, py);
         else if (this.eraseBefore) this.eraseTo(px, py);
       }
@@ -319,6 +342,7 @@ export class Stage {
 
     const tool = this.host.tool();
     if (tool.kind === 'pen') {
+      if (this.host.noteAt(px, py)) this.hold = { timer: window.setTimeout(() => this.pickUp(), HOLD_MS), x: px, y: py };
       this.stroke = { width: tool.width, points: [px, py] };
       setInkStyle(this.inkCtx);
       this.inkCtx.beginPath();
@@ -330,6 +354,22 @@ export class Stage {
       this.eraseTo(px, py);
       this.moveEraserCursor(e);
     }
+  }
+
+  private cancelHold(): void {
+    if (this.hold) window.clearTimeout(this.hold.timer);
+    this.hold = null;
+  }
+
+  /** The pen stayed still on a note: the stroke in progress is dropped and the note follows the pen. */
+  private pickUp(): void {
+    const hold = this.hold;
+    this.hold = null;
+    if (!hold || !this.stroke || !this.host.pickUpNote(hold.x, hold.y)) return;
+    this.stroke = null;
+    this.press = null;
+    this.drag = { x: hold.x, y: hold.y };
+    this.redrawInk();
   }
 
   private addPenPoint(px: number, py: number): void {
@@ -370,6 +410,14 @@ export class Stage {
   }
 
   private endDraw(cancel: boolean): void {
+    this.cancelHold();
+    if (this.drag) {
+      this.drag = null;
+      if (cancel) this.host.cancelNoteDrag();
+      else this.host.dropNote();
+      this.redrawInk();
+      return;
+    }
     const score = this.host.score();
     const press = this.press;
     this.press = null;
