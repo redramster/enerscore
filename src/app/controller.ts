@@ -5,7 +5,9 @@ import { History, pageToShow, type Command } from '../history';
 import { addScore, deleteScore, duplicateScore, listScores, loadScore, markExported, renameScore, saveScore, type Entry } from '../library';
 import { createScore, fileName, PEN_WIDTHS, serializeScore, type Arrangement, type Score } from '../model';
 import { changeNote, findNoteAt, kindForTaps, noteStrokes } from '../notes';
+import { recognizeRest, restStrokes } from '../rests';
 import { recognizeSign, signStrokes } from '../signs';
+import { changeSymbol, findSymbolAt } from '../symbols';
 import { stemFor } from '../stems';
 import type { Paper } from '../pdf';
 import { deliver, type DeliverEnv } from '../share';
@@ -147,10 +149,9 @@ export class AppController {
         const page = this.pageIndex;
         const stem = stemFor(drawn, this.score!.pages[page].strokes);
         const sign = stem ? null : recognizeSign(drawn);
-        this.history.exec(
-          this.score!,
-          sign ? { type: 'addStrokes', page, strokes: signStrokes(sign.kind, sign.x, sign.y) } : { type: 'addStroke', page, stroke: stem ?? drawn },
-        );
+        const rest = stem || sign ? null : recognizeRest(drawn);
+        const shape = sign ? signStrokes(sign.kind, sign.x, sign.y) : rest ? restStrokes('quarter', rest.x, rest.y) : null;
+        this.history.exec(this.score!, shape ? { type: 'addStrokes', page, strokes: shape } : { type: 'addStroke', page, stroke: stem ?? drawn });
         this.changed();
       },
       eraseDone: (before, after) => {
@@ -224,7 +225,7 @@ export class AppController {
   }
 
   /**
-   * A tap places a filled head, or changes the placed note under it to the next kind.
+   * A tap places a filled head, or changes the placed note, sign or rest under it to the next kind.
    * Quick repeat taps on a new note are one undo step with it.
    */
   private noteTapped(x: number, y: number, repeat: boolean): void {
@@ -244,9 +245,12 @@ export class AppController {
       }
     }
     const strokes = s.pages[page].strokes;
+    // A tap on a placed note, sign or rest changes it. Notes come first: their hit area is small.
     const placed = findNoteAt(strokes, x, y);
-    if (placed) {
-      this.history.exec(s, { type: 'change', page, before: strokes.slice(), after: changeNote(strokes, placed) });
+    const symbol = placed ? null : findSymbolAt(strokes, x, y);
+    if (placed || symbol) {
+      const after = placed ? changeNote(strokes, placed) : changeSymbol(strokes, symbol!);
+      this.history.exec(s, { type: 'change', page, before: strokes.slice(), after });
       this.note = null;
       this.changed();
       return;
