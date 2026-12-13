@@ -6,12 +6,15 @@ import type { Score, Stroke } from './model';
  */
 export type Command =
   | { type: 'addStroke'; page: number; stroke: Stroke }
+  /** Strokes that are one action, for example a note head and its dot. */
+  | { type: 'addStrokes'; page: number; strokes: Stroke[] }
   | { type: 'erase'; page: number; before: Stroke[]; after: Stroke[] }
   | { type: 'addPage' }
   | { type: 'rename'; before: string; after: string };
 
 function apply(score: Score, c: Command): void {
   if (c.type === 'addStroke') score.pages[c.page].strokes.push(c.stroke);
+  else if (c.type === 'addStrokes') score.pages[c.page].strokes.push(...c.strokes);
   else if (c.type === 'erase') score.pages[c.page].strokes = c.after.slice();
   else if (c.type === 'rename') score.name = c.after;
   else score.pages.push({ strokes: [] });
@@ -22,6 +25,12 @@ function revert(score: Score, c: Command): void {
     const strokes = score.pages[c.page].strokes;
     const i = strokes.lastIndexOf(c.stroke);
     if (i >= 0) strokes.splice(i, 1);
+  } else if (c.type === 'addStrokes') {
+    const strokes = score.pages[c.page].strokes;
+    for (const s of c.strokes) {
+      const i = strokes.lastIndexOf(s);
+      if (i >= 0) strokes.splice(i, 1);
+    }
   } else if (c.type === 'erase') {
     score.pages[c.page].strokes = c.before.slice();
   } else if (c.type === 'rename') {
@@ -72,15 +81,25 @@ export class History {
   }
 
   /**
-   * Removes a stroke that was the last action, as if the user never drew it. There is
-   * no redo for it. Used for the dot that the first tap of a double tap leaves.
-   * Returns false, and changes nothing, when the stroke is not the last action.
+   * Removes the last action, as if the user never did it. There is no redo for it.
+   * Used for the mark that the first tap of a double tap on the title leaves.
+   * Returns false, and changes nothing, when the command is not the last action.
    */
-  discard(score: Score, stroke: Stroke): boolean {
-    const last = this.undoStack.at(-1);
-    if (!last || last.type !== 'addStroke' || last.stroke !== stroke) return false;
+  discard(score: Score, c: Command): boolean {
+    if (this.undoStack.at(-1) !== c) return false;
     this.undoStack.pop();
-    revert(score, last);
+    revert(score, c);
+    return true;
+  }
+
+  /**
+   * Replaces the last action with another one, so that one undo removes the result.
+   * Used when a quick second tap changes the note that the first tap placed.
+   * Returns false, and changes nothing, when `previous` is not the last action.
+   */
+  replaceLast(score: Score, previous: Command, next: Command): boolean {
+    if (!this.discard(score, previous)) return false;
+    this.exec(score, next);
     return true;
   }
 

@@ -1,9 +1,10 @@
 import { Autosaver } from '../autosave';
 import type { Account, AuthState, GoogleAuth } from '../google/auth';
 import { loadGoogle } from '../google/gis';
-import { History, pageToShow } from '../history';
+import { History, pageToShow, type Command } from '../history';
 import { addScore, deleteScore, duplicateScore, listScores, loadScore, markExported, renameScore, saveScore, type Entry } from '../library';
 import { createScore, fileName, PEN_WIDTHS, serializeScore, type Arrangement, type Score } from '../model';
+import { kindForTaps, noteStrokes } from '../notes';
 import type { Paper } from '../pdf';
 import { deliver, type DeliverEnv } from '../share';
 import { downloadBlob, pickScoreFile } from '../storage/web';
@@ -65,6 +66,8 @@ export class AppController {
   private mounted = false;
   private storageWarned = false;
   private updateIfReady: () => void = () => {};
+  /** The note that the last pen tap placed, so a quick repeat tap can change it. */
+  private note: { command: Command; taps: number; x: number; y: number } | null = null;
   private readonly history = new History();
   private readonly listeners = new Set<() => void>();
   private readonly saver: Autosaver<{ id: string; score: Score }>;
@@ -150,8 +153,10 @@ export class AppController {
         this.zoomLabel = label;
         this.emit();
       },
-      titleDoubleTapped: firstTapStroke => {
-        if (this.score && firstTapStroke && this.history.discard(this.score, firstTapStroke)) {
+      noteTapped: (x, y, repeat) => this.noteTapped(x, y, repeat),
+      titleDoubleTapped: firstTapMarked => {
+        if (this.score && firstTapMarked && this.note && this.history.discard(this.score, this.note.command)) {
+          this.note = null;
           this.stage!.redrawInk();
           this.saver.schedule();
         }
@@ -209,7 +214,32 @@ export class AppController {
     }
   }
 
+  /** One tap places a filled head, a second a dotted note, a third an empty head. */
+  private noteTapped(x: number, y: number, repeat: boolean): void {
+    const s = this.score;
+    if (!s) return;
+    const page = this.pageIndex;
+    const prev = this.note;
+    if (repeat && prev) {
+      const taps = prev.taps + 1;
+      const kind = kindForTaps(taps);
+      if (kind === kindForTaps(prev.taps)) return;
+      // The note stays where the first tap placed it.
+      const next: Command = { type: 'addStrokes', page, strokes: noteStrokes(kind, prev.x, prev.y) };
+      if (this.history.replaceLast(s, prev.command, next)) {
+        this.note = { ...prev, command: next, taps };
+        this.changed();
+        return;
+      }
+    }
+    const command: Command = { type: 'addStrokes', page, strokes: noteStrokes('filled', x, y) };
+    this.history.exec(s, command);
+    this.note = { command, taps: 1, x, y };
+    this.changed();
+  }
+
   private openScore(id: string, next: Score): void {
+    this.note = null;
     this.score = next;
     this.currentId = id;
     this.pageIndex = 0;

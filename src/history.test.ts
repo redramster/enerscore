@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { History, pageToShow } from './history';
+import { History, pageToShow, type Command } from './history';
 import { createScore, type Stroke } from './model';
 
 const stroke = (x: number): Stroke => ({ width: 0.6, points: [x, 0, x, 10] });
@@ -79,13 +79,13 @@ describe('History', () => {
     expect(score.name).toBe('New');
   });
 
-  it('discards the last stroke without a way to redo it', () => {
+  it('discards the last command without a way to redo it', () => {
     const score = createScore('x');
     const h = new History();
     const a = stroke(1);
-    const dot = stroke(2);
+    const dot: Command = { type: 'addStroke', page: 0, stroke: stroke(2) };
     h.exec(score, { type: 'addStroke', page: 0, stroke: a });
-    h.exec(score, { type: 'addStroke', page: 0, stroke: dot });
+    h.exec(score, dot);
     expect(h.discard(score, dot)).toBe(true);
     expect(score.pages[0].strokes).toEqual([a]);
     expect(h.canRedo).toBe(false);
@@ -93,15 +93,54 @@ describe('History', () => {
     expect(score.pages[0].strokes).toEqual([]);
   });
 
-  it('discards nothing when the stroke is not the last action', () => {
+  it('discards nothing when the command is not the last action', () => {
+    const score = createScore('x');
+    const h = new History();
+    const a = { type: 'addStroke' as const, page: 0, stroke: stroke(1) };
+    const b = stroke(2);
+    h.exec(score, a);
+    h.exec(score, { type: 'addStroke', page: 0, stroke: b });
+    expect(h.discard(score, a)).toBe(false);
+    expect(score.pages[0].strokes).toEqual([a.stroke, b]);
+  });
+
+  it('adds, undoes and redoes a group of strokes as one action', () => {
+    const score = createScore('x');
+    const h = new History();
+    const head = stroke(1);
+    const dot = stroke(2);
+    h.exec(score, { type: 'addStrokes', page: 0, strokes: [head, dot] });
+    expect(score.pages[0].strokes).toEqual([head, dot]);
+    h.undo(score);
+    expect(score.pages[0].strokes).toEqual([]);
+    h.redo(score);
+    expect(score.pages[0].strokes).toEqual([head, dot]);
+  });
+
+  it('replaces the last command, so one undo removes the result', () => {
     const score = createScore('x');
     const h = new History();
     const a = stroke(1);
-    const b = stroke(2);
     h.exec(score, { type: 'addStroke', page: 0, stroke: a });
-    h.exec(score, { type: 'addStroke', page: 0, stroke: b });
-    expect(h.discard(score, a)).toBe(false);
-    expect(score.pages[0].strokes).toEqual([a, b]);
+    const filled = { type: 'addStrokes' as const, page: 0, strokes: [stroke(2)] };
+    h.exec(score, filled);
+    const dotted = { type: 'addStrokes' as const, page: 0, strokes: [stroke(3), stroke(4)] };
+    expect(h.replaceLast(score, filled, dotted)).toBe(true);
+    expect(score.pages[0].strokes).toEqual([a, ...dotted.strokes]);
+    h.undo(score);
+    expect(score.pages[0].strokes).toEqual([a]);
+    h.redo(score);
+    expect(score.pages[0].strokes).toEqual([a, ...dotted.strokes]);
+  });
+
+  it('replaces nothing when the command is not the last action', () => {
+    const score = createScore('x');
+    const h = new History();
+    const filled = { type: 'addStrokes' as const, page: 0, strokes: [stroke(2)] };
+    h.exec(score, filled);
+    h.exec(score, { type: 'addStroke', page: 0, stroke: stroke(5) });
+    expect(h.replaceLast(score, filled, { type: 'addStrokes', page: 0, strokes: [stroke(3)] })).toBe(false);
+    expect(score.pages[0].strokes).toEqual([filled.strokes[0], stroke(5)]);
   });
 
   it('forgets everything on clear', () => {
