@@ -21,8 +21,16 @@ export function pickScoreFile(): Promise<Score | null> {
   return new Promise((resolve, reject) => {
     const input = document.createElement('input');
     input.type = 'file';
-    // No accept list: iPad Safari knows no file type for .musicxml and greys those files
-    // out. Any file can be picked, and readScoreFile tells what it is.
+    // iPad Safari turns this list into file types. With no list it also offers the camera
+    // and the photo library. It knows no type for .musicxml, so a list of only score and
+    // MusicXML types greys those files out; application/octet-stream (any data file) lets
+    // them through without offering photos. readScoreFile tells what the picked file is.
+    input.accept = [
+      '.json', '.musicxml', '.mxl', '.xml',
+      'application/json', 'application/xml', 'text/xml', 'application/zip',
+      'application/vnd.recordare.musicxml+xml', 'application/vnd.recordare.musicxml',
+      'application/octet-stream',
+    ].join(',');
     input.style.display = 'none';
     input.addEventListener('change', async () => {
       const file = input.files?.[0];
