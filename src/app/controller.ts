@@ -350,6 +350,8 @@ export class AppController {
     const chord = placedChords(strokes).find(c => c.start === d.chord.start && c.root === d.chord.root && c.suffix === d.chord.suffix);
     if (!chord || chord.suffix === suffix) return;
     this.history.exec(s, { type: 'change', page: d.page, before: strokes.slice(), after: setSuffix(strokes, chord, suffix) });
+    // The canvas draws again by itself only after pen input. This change comes from the menu.
+    this.stage?.redrawInk();
     this.changed();
   }
 
