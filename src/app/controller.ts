@@ -641,8 +641,11 @@ export class AppController {
   async importFile(): Promise<void> {
     try {
       const picked = await pickScoreFile();
-      // The file is a copy outside the browser, so the score starts as exported.
-      if (picked) await this.addAndOpen(picked, true);
+      if (!picked?.length) return;
+      // The file is a copy outside the browser, so each score starts as exported.
+      // A playlist gives many scores: the others go to the list, the first opens.
+      for (const extra of picked.slice(1)) await markExported(await addScore(extra));
+      await this.addAndOpen(picked[0], true);
     } catch (err) {
       window.alert(`Could not open this file. ${err instanceof Error ? err.message : ''}`);
     }
