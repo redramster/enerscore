@@ -87,3 +87,33 @@ export function swipeDirection(dx: number, dy: number, ms: number): 'next' | 'pr
   if (Math.abs(dx) < SWIPE_MIN || Math.abs(dx) < SWIPE_SLANT * Math.abs(dy) || ms > SWIPE_MAX_MS) return null;
   return dx < 0 ? 'next' : 'prev';
 }
+
+/** Room shown above a staff (for chord names and high notes) and below it, in mm. */
+const ROOM_ABOVE = 10;
+const ROOM_BELOW = 4;
+
+/**
+ * Where the view goes on a page-turn swipe when only part of the page shows, as the page
+ * y (mm) at the top of the view, or 'turn' to go to the next or previous page. Forward:
+ * the first staff that is not entirely in view comes to the top. Back: the last staff
+ * above the view that is not entirely in view comes to the bottom. A staff counts as
+ * in view only when all of it is.
+ */
+export function nextView(
+  staffs: { top: number; bottom: number }[],
+  viewTop: number,
+  viewHeight: number,
+  pageHeight: number,
+  direction: 'next' | 'prev',
+): number | 'turn' {
+  const viewBottom = viewTop + viewHeight;
+  const maxTop = Math.max(0, pageHeight - viewHeight);
+  if (direction === 'next') {
+    const hidden = staffs.find(s => s.bottom > viewBottom + 0.01);
+    if (!hidden || viewTop >= maxTop - 0.01) return 'turn';
+    return Math.min(maxTop, Math.max(viewTop + 1, hidden.top - ROOM_ABOVE));
+  }
+  const hidden = [...staffs].reverse().find(s => s.top < viewTop - 0.01);
+  if (!hidden || viewTop <= 0.01) return 'turn';
+  return Math.max(0, Math.min(viewTop - 1, hidden.bottom + ROOM_BELOW - viewHeight));
+}

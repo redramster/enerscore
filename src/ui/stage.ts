@@ -1,11 +1,11 @@
 import { eraseAlong } from '../eraser';
 import { InputPolicy, type Effect, type PointerKind } from '../input';
-import { inTitleBox } from '../layout';
+import { inTitleBox, layout } from '../layout';
 import { PAGE_H, PAGE_W, type Score, type Stroke } from '../model';
 import { canvasText, drawInkLayer, drawStaffLayer, setInkStyle } from '../render';
 import { isRepeatTap } from '../notes';
 import { isDoubleTap, isTap, type Tap } from '../tap';
-import { type Anchor, anchor, canvasRatio, clampZoom, fit, type Fit, nextZoom, pageSize, placeAxis, swipeDirection, zoomAbout, zoomLabel, zoomSteps } from '../view';
+import { type Anchor, anchor, canvasRatio, clampZoom, fit, type Fit, nextView, nextZoom, pageSize, placeAxis, swipeDirection, zoomAbout, zoomLabel, zoomSteps } from '../view';
 import { $ } from './dom';
 
 export const ERASER_RADIUS = 2.5;   // mm
@@ -199,6 +199,32 @@ export class Stage {
     this.place();
   }
 
+  /**
+   * A page-turn swipe in full screen. When only part of the page shows, it first moves
+   * through the page staff by staff (see nextView); at the end it turns the page. Going
+   * back to the previous page shows its end.
+   */
+  private swipeTo(direction: 'next' | 'prev'): void {
+    const score = this.host.score();
+    if (!score) return;
+    const k = this.h / PAGE_H;   // CSS pixels per mm
+    const viewTop = Math.max(0, -this.y / k);
+    const viewHeight = this.stageEl.clientHeight / k;
+    const staffs = layout(score, this.host.pageIndex()).systems.map(sys => ({ top: sys.top, bottom: sys.bottom }));
+    const target = nextView(staffs, viewTop, viewHeight, PAGE_H, direction);
+    if (target === 'turn') {
+      const before = this.host.pageIndex();
+      this.host.swipePage(direction);
+      if (direction === 'prev' && this.host.pageIndex() !== before) {
+        this.y = -Infinity;   // place() stops it at the end of the page
+        this.place();
+      }
+      return;
+    }
+    this.y = -target * k;
+    this.place();
+  }
+
   // ---------------------------------------------------------------- drawing the page
 
   private prepare(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D): void {
@@ -341,7 +367,7 @@ export class Stage {
         this.swipe = null;
         if (s.scrolling) return;
         const turn = swipeDirection(e.clientX - s.x, e.clientY - s.y, performance.now() - s.time);
-        if (turn) this.host.swipePage(turn);
+        if (turn) this.swipeTo(turn);
       }
       return;
     }

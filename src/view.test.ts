@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PAGE_H, PAGE_W } from './model';
-import { anchor, canvasRatio, clampZoom, fit, MAX_CANVAS_PX, pageSize, placeAxis, swipeDirection, ZOOM_MAX, zoomAbout, zoomLabel, zoomSteps, nextZoom } from './view';
+import { anchor, canvasRatio, clampZoom, fit, MAX_CANVAS_PX, pageSize, nextView, placeAxis, swipeDirection, ZOOM_MAX, zoomAbout, zoomLabel, zoomSteps, nextZoom } from './view';
 
 // An 11-inch iPad in landscape, below the toolbar.
 const LANDSCAPE = fit(1180, 768);
@@ -127,5 +127,31 @@ describe('swipeDirection', () => {
     expect(swipeDirection(-40, 0, 100)).toBeNull();
     expect(swipeDirection(-200, 0, 1500)).toBeNull();
     expect(swipeDirection(-100, 90, 200)).toBeNull();
+  });
+});
+
+describe('nextView', () => {
+  // Five staffs on a 297 mm page, a view 140 mm tall.
+  const staffs = [40, 90, 140, 190, 240].map(t => ({ top: t, bottom: t + 8 }));
+
+  it('brings the first staff that is not all in view to the top', () => {
+    expect(nextView(staffs, 0, 140, 297, 'next')).toBe(130);   // the staff at 140 ends at 148, below the view
+    expect(nextView(staffs, 40, 100, 297, 'next')).toBe(130);   // a shorter view: the staff at 140 is cut
+  });
+
+  it('stops at the bottom of the page', () => {
+    const low = [...staffs, { top: 280, bottom: 288 }];
+    expect(nextView(low, 130, 140, 297, 'next')).toBe(157);
+  });
+
+  it('turns the page when the last staff is all in view', () => {
+    expect(nextView(staffs, 130, 140, 297, 'next')).toBe('turn');   // 130..270 shows the staffs at 140, 190 and 240
+    expect(nextView(staffs, 157, 140, 297, 'next')).toBe('turn');
+    expect(nextView(staffs.slice(0, 2), 0, 140, 297, 'next')).toBe('turn');
+  });
+
+  it('goes back so the last staff above the view comes to the bottom, and turns back at the top', () => {
+    expect(nextView(staffs, 157, 140, 297, 'prev')).toBe(12);   // the staff at 140 ends at 148, so the view ends at 152
+    expect(nextView(staffs, 0, 140, 297, 'prev')).toBe('turn');
   });
 });
