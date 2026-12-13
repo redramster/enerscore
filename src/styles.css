@@ -162,3 +162,4 @@ input.invalid { border-color: #c0392b; }
 .account .btn { flex: none; height: 40px; }
 .note.problem { color: #c0392b; margin: -6px 0 14px; }
 [hidden] { display: none !important; }
+#syncStatus { margin: -6px 0 14px; }

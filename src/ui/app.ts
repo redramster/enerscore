@@ -11,6 +11,7 @@ import { $, anyOverlayOpen, closeOverlay, openOverlay } from './dom';
 import { renderLibrary } from './library';
 import { initQrDialog } from './qr';
 import { Stage, type Tool } from './stage';
+import { initSync } from './sync';
 import { watchForUpdates } from './update';
 
 /** The id of the open score, so a reload of the page returns to it. */
@@ -27,7 +28,11 @@ export function startApp(): void {
   const history = new History();
   const saver = new Autosaver(
     () => (score && currentId ? { id: currentId, score } : null),
-    open => saveScore(open.id, open.score),
+    async open => {
+      await saveScore(open.id, open.score);
+      // A short wait, so that a series of strokes is one upload.
+      sync.request(4000);
+    },
     1000,
     storageFailed,
   );
@@ -171,6 +176,17 @@ export function startApp(): void {
   let pdfScore: Score | null = null;
 
   const libraryOpen = () => $('library').classList.contains('open');
+  // The account line draws itself before the sync exists.
+  let syncReady: ReturnType<typeof initSync> | null = null;
+  const auth = initAccount(() => syncReady?.authChanged());
+  const sync = initSync(auth, {
+    openId: () => currentId,
+    changed: () => {
+      if (libraryOpen()) void refreshLibrary();
+    },
+  });
+  syncReady = sync;
+  sync.authChanged();
   const updateIfReady = watchForUpdates(() => libraryOpen() && !anyOverlayOpen());
 
   async function refreshLibrary(): Promise<void> {
@@ -182,9 +198,9 @@ export function startApp(): void {
           $('rowTitle').textContent = entry.name;
           openOverlay('rowDlg');
         },
-      });
+      }, auth.account !== null);
     } catch {
-      renderLibrary([], { open: () => {}, more: () => {} });
+      renderLibrary([], { open: () => {}, more: () => {} }, false);
       storageFailed();
     }
   }
@@ -202,6 +218,7 @@ export function startApp(): void {
     $('library').classList.add('open');
     await refreshLibrary();
     updateIfReady();
+    sync.request();
   }
 
   async function openEntry(id: string): Promise<void> {
@@ -271,8 +288,10 @@ export function startApp(): void {
     if (action === 'duplicate') {
       await duplicateScore(entry.id);
     } else if (action === 'delete') {
-      if (!window.confirm(`Delete "${entry.name}"? This cannot be undone.`)) return;
+      const drive = entry.sync ? ' The next sync moves its Google Drive file to the Drive trash.' : '';
+      if (!window.confirm(`Delete "${entry.name}"? This cannot be undone here.${drive}`)) return;
       await deleteScore(entry.id);
+      sync.request();
     } else {
       const stored = await loadScore(entry.id);
       if (!stored) return window.alert('The browser cannot read this score.');
@@ -419,7 +438,6 @@ export function startApp(): void {
   });
 
   initQrDialog();
-  initAccount();
 
   // ---------------------------------------------------------------- keyboard (desktop)
 
@@ -486,6 +504,8 @@ export function startApp(): void {
     if (document.hidden) {
       stage.finishInput();
       void saver.flush();
+    } else {
+      sync.request();
     }
   });
   window.addEventListener('pagehide', () => void saver.flush());

@@ -5,7 +5,7 @@ import { $ } from './dom';
 const KEY = 'enerscore.google';
 
 /** The Google account line on the list of scores. */
-export function initAccount(): GoogleAuth {
+export function initAccount(changed: () => void): GoogleAuth {
   const button = $<HTMLButtonElement>('accountBtn');
   const auth = new GoogleAuth(
     {
@@ -38,7 +38,7 @@ export function initAccount(): GoogleAuth {
     $('accountText').textContent = {
       signedOut: 'Sign in to keep your scores in your Google Drive.',
       connecting: 'Waiting for Google…',
-      connected: `Signed in as ${who}. Sync to Drive is not active yet.`,
+      connected: `Signed in as ${who}.`,
       expired: `${who}: the access has ended.`,
     }[state];
     button.textContent = state === 'expired' ? 'Reconnect' : 'Sign in with Google';
@@ -47,6 +47,7 @@ export function initAccount(): GoogleAuth {
     $('accountOut').hidden = state === 'signedOut' || state === 'connecting';
     $('accountProblem').textContent = auth.problem ?? '';
     $('accountProblem').hidden = auth.problem === null;
+    changed();
   }
 
   // The browser lets a page open a window only during a tap, so the script must be there before the tap.

@@ -1,7 +1,8 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
 import {
-  addScore, deleteScore, duplicateScore, exportState, listScores, loadScore, markExported, renameScore, saveScore,
+  addScore, deleteScore, duplicateScore, exportState, forgetDeleted, listDeleted, listScores, loadRecord, loadScore,
+  clearSync, markExported, putRemote, renameScore, saveScore, setSync,
 } from './library';
 import { createScore, serializeScore } from './model';
 
@@ -20,7 +21,7 @@ describe('score library', () => {
     const idb = new IDBFactory();
     const id = await addScore(sample(), idb, 1000);
     expect(await listScores(idb)).toEqual([
-      { id, name: 'Prelude', arrangement: 'piano', pages: 1, updatedAt: 1000, exportedAt: null },
+      { id, name: 'Prelude', arrangement: 'piano', pages: 1, updatedAt: 1000, exportedAt: null, sync: null },
     ]);
   });
 
@@ -106,7 +107,7 @@ describe('score library', () => {
 });
 
 describe('export state', () => {
-  const entry = { id: 'x', name: 'A', arrangement: 'single' as const, pages: 1, updatedAt: 2000, exportedAt: null as number | null };
+  const entry = { id: 'x', name: 'A', arrangement: 'single' as const, pages: 1, updatedAt: 2000, exportedAt: null as number | null, sync: null };
 
   it('is "never" before the first export', () => {
     expect(exportState(entry)).toBe('never');
@@ -125,5 +126,76 @@ describe('export state', () => {
     expect(exportState((await listScores(idb))[0])).toBe('current');
     await saveScore(id, sample(), idb, 2000);
     expect((await listScores(idb))[0]).toMatchObject({ exportedAt: 1500, updatedAt: 2000 });
+  });
+});
+
+describe('sync records', () => {
+  const info = { fileId: 'f1', localAt: 1000, rev: 'r1' };
+
+  it('remembers the Drive file of a score, and keeps it when the score is saved', async () => {
+    const idb = new IDBFactory();
+    const id = await addScore(sample(), idb, 1000);
+    await setSync(id, info, idb);
+    await saveScore(id, sample('Changed'), idb, 2000);
+    expect((await listScores(idb))[0]).toMatchObject({ updatedAt: 2000, sync: info });
+  });
+
+  it('gives the stored text and time of a score for upload', async () => {
+    const idb = new IDBFactory();
+    const id = await addScore(sample(), idb, 1000);
+    expect(await loadRecord(id, idb)).toEqual({ name: 'Prelude', text: serializeScore(sample()), updatedAt: 1000 });
+    expect(await loadRecord('missing', idb)).toBeNull();
+  });
+
+  it('stores a score from Drive under its id', async () => {
+    const idb = new IDBFactory();
+    await putRemote('remote-id', serializeScore(sample('From Drive')), 5000, { ...info, localAt: 5000 }, idb);
+    expect(await listScores(idb)).toEqual([
+      { id: 'remote-id', name: 'From Drive', arrangement: 'piano', pages: 1, updatedAt: 5000, exportedAt: null, sync: { ...info, localAt: 5000 } },
+    ]);
+    await expect(putRemote('bad', '{oops', 1, info, idb)).rejects.toThrow();
+  });
+
+  it('a duplicate has no Drive file', async () => {
+    const idb = new IDBFactory();
+    const id = await addScore(sample(), idb, 1000);
+    await setSync(id, info, idb);
+    const copy = await duplicateScore(id, idb, 2000);
+    expect((await listScores(idb)).find(e => e.id === copy)!.sync).toBeNull();
+  });
+
+  it('remembers the deletion of a synced score, so Drive can follow', async () => {
+    const idb = new IDBFactory();
+    const a = await addScore(sample('A'), idb);
+    const b = await addScore(sample('B'), idb);
+    await setSync(a, info, idb);
+    await deleteScore(a, idb);
+    await deleteScore(b, idb);
+    expect(await listDeleted(idb)).toEqual([{ id: a, fileId: 'f1' }]);
+    await forgetDeleted(a, idb);
+    expect(await listDeleted(idb)).toEqual([]);
+  });
+
+  it('does not remember a deletion that came from Drive', async () => {
+    const idb = new IDBFactory();
+    const a = await addScore(sample('A'), idb);
+    await setSync(a, info, idb);
+    await deleteScore(a, idb, { remember: false });
+    expect(await listDeleted(idb)).toEqual([]);
+  });
+});
+
+describe('change of Google account', () => {
+  it('forgets all Drive files and deletions, and keeps the scores', async () => {
+    const idb = new IDBFactory();
+    const info = { fileId: 'f1', localAt: 1000, rev: 'r1' };
+    const a = await addScore(sample('A'), idb, 1000);
+    const b = await addScore(sample('B'), idb, 1000);
+    await setSync(a, info, idb);
+    await setSync(b, { ...info, fileId: 'f2' }, idb);
+    await deleteScore(b, idb);
+    await clearSync(idb);
+    expect(await listScores(idb)).toEqual([expect.objectContaining({ id: a, sync: null, updatedAt: 1000 })]);
+    expect(await listDeleted(idb)).toEqual([]);
   });
 });

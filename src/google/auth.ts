@@ -30,7 +30,8 @@ const MARGIN_MS = 60_000;
 /**
  * The Google sign-in of this device. A browser app gets access for about one hour
  * and cannot renew it silently, so the state falls back to "expired" and the user
- * reconnects with one tap. The access token stays in memory only.
+ * reconnects with one tap. The token is remembered until its end time, so a reload
+ * of the page inside that hour needs no tap.
  */
 export class GoogleAuth {
   account: Account | null = null;
@@ -45,7 +46,10 @@ export class GoogleAuth {
   ) {
     try {
       const saved = JSON.parse(deps.recall() ?? 'null');
-      if (saved && typeof saved.email === 'string') this.account = { name: String(saved.name ?? ''), email: saved.email };
+      if (saved && typeof saved.email === 'string') {
+        this.account = { name: String(saved.name ?? ''), email: saved.email };
+        if (typeof saved.token === 'string' && typeof saved.until === 'number') this.granted = { token: saved.token, until: saved.until };
+      }
     } catch {
       // Start signed out.
     }
@@ -84,10 +88,17 @@ export class GoogleAuth {
     this.granted = { token: granted.token, until: this.deps.now() + granted.expiresInSec * 1000 - MARGIN_MS };
     try {
       this.account = await this.deps.fetchAccount(granted.token);
-      this.deps.remember(JSON.stringify(this.account));
+      this.deps.remember(JSON.stringify({ ...this.account, ...this.granted }));
     } catch (err) {
       this.problem = message(err);
     }
+  }
+
+  /** Google refused the token before its end time. */
+  expire(): void {
+    this.granted = null;
+    if (this.account) this.deps.remember(JSON.stringify(this.account));
+    this.changed();
   }
 
   signOut(): void {

@@ -63,12 +63,14 @@
       <div class="account">
         <span id="accountText"></span>
         <button type="button" class="btn" id="accountBtn">Sign in with Google</button>
+        <button type="button" class="btn" id="syncBtn" hidden>Sync now</button>
         <button type="button" class="btn link" id="accountOut" hidden>Sign out</button>
       </div>
       <p class="note problem" id="accountProblem" hidden></p>
+      <p class="note" id="syncStatus" hidden></p>
       <div id="libList"></div>
       <p class="note" id="libEmpty" hidden>No scores yet. Start a new score, or import a score file.</p>
-      <p class="note">Every change saves itself. The scores live in this browser on this device only, so export a score to keep a copy elsewhere.</p>
+      <p class="note">Every change saves itself. Without Google sign-in the scores live in this browser on this device only, so export a score to keep a copy elsewhere.</p>
       <p class="note" id="libVersion"></p>
     </div>
   </div>

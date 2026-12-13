@@ -11,6 +11,7 @@ the iPad (Apple Pencil or finger) and also works in a desktop browser with a mou
 - The app starts on a list of scores. Every change saves itself in the browser.
 - Export and import of score files, with the share sheet on iPad.
 - The app can be added to the Home Screen and works with no network.
+- With Google sign-in, the scores sync to the user's Google Drive.
 
 The app is a static web site with no backend. A score stays in the browser until you
 save it as a file.
@@ -44,6 +45,8 @@ npm run build     # type check and production build in dist/
 | `src/library.ts` | The scores in IndexedDB |
 | `src/autosave.ts` | Debounced write of the open score |
 | `src/share.ts` | Share sheet or download |
+| `src/sync.ts` | Sync rules and engine |
+| `src/google/` | Google sign-in and Drive calls |
 | `src/sw.template.js` | Service worker for offline use |
 | `src/pdf.ts` | PDF export with jsPDF |
 | `src/storage/web.ts` | File download and file picker |

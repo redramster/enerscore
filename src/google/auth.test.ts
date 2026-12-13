@@ -95,12 +95,29 @@ describe('GoogleAuth', () => {
     expect(auth.account).toEqual(ACCOUNT);
   });
 
-  it('remembers the account after a reload and asks to reconnect', async () => {
+  it('stays connected after a reload inside the hour', async () => {
     const first = setup();
     await first.auth.connect();
     const second = setup({ recall: first.deps.recall, remember: first.deps.remember });
+    expect(second.auth.state).toBe('connected');
+    expect(second.auth.token()).toBe('tok-1');
+    expect(second.auth.account).toEqual(ACCOUNT);
+  });
+
+  it('remembers the account after a reload past the hour and asks to reconnect', async () => {
+    const first = setup();
+    await first.auth.connect();
+    const second = setup({ recall: first.deps.recall, remember: first.deps.remember, now: () => 1_000_000 + 3600_000 });
     expect(second.auth.state).toBe('expired');
     expect(second.auth.account).toEqual(ACCOUNT);
+  });
+
+  it('does not remember a token that Google refused', async () => {
+    const first = setup();
+    await first.auth.connect();
+    first.auth.expire();
+    const second = setup({ recall: first.deps.recall, remember: first.deps.remember });
+    expect(second.auth.state).toBe('expired');
   });
 
   it('reconnects with the remembered account as a hint', async () => {
@@ -136,6 +153,14 @@ describe('GoogleAuth', () => {
     expect(auth.account).toBeNull();
     expect(store.size).toBe(0);
     expect(deps.revoke).toHaveBeenCalledWith('tok-1');
+  });
+
+  it('needs a reconnect when Google says that the access ended early', async () => {
+    const { auth } = setup();
+    await auth.connect();
+    auth.expire();
+    expect(auth.state).toBe('expired');
+    expect(auth.token()).toBeNull();
   });
 
   it('ignores a broken remembered account', () => {

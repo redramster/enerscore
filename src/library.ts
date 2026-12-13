@@ -14,11 +14,24 @@ export type Entry = {
   updatedAt: number;
   /** Time of the last export as a score file, or null when the score was never exported. */
   exportedAt: number | null;
+  /** The Drive file of the score, or null when the score was never synced. */
+  sync: SyncInfo | null;
 };
+/** The state of both sides at the last sync. A difference from it shows which side changed. */
+export type SyncInfo = {
+  fileId: string;
+  /** The updatedAt of the score at the last sync. */
+  localAt: number;
+  /** The content mark of the Drive file at the last sync. */
+  rev: string;
+};
+/** A synced score that the user deleted here. The next sync deletes its Drive file. */
+export type Deleted = { id: string; fileId: string };
 type Stored = Entry & { score: string };
 
 const DB_NAME = 'enerscore';
 const STORE = 'scores';
+const DELETED = 'deleted';
 /** Version 1 of the database had one unsaved score in this store. */
 const OLD_STORE = 'draft';
 
@@ -29,20 +42,22 @@ function request<T>(r: IDBRequest<T>): Promise<T> {
   });
 }
 
-function toStored(id: string, score: Score, updatedAt: number, exportedAt: number | null): Stored {
-  return { id, name: score.name, arrangement: score.arrangement, pages: score.pages.length, updatedAt, exportedAt, score: serializeScore(score) };
+function toStored(id: string, score: Score, updatedAt: number, exportedAt: number | null, sync: SyncInfo | null): Stored {
+  return { id, name: score.name, arrangement: score.arrangement, pages: score.pages.length, updatedAt, exportedAt, sync, score: serializeScore(score) };
 }
 
 function openDb(idb: IDBFactory): Promise<IDBDatabase> {
-  const open = idb.open(DB_NAME, 2);
-  open.onupgradeneeded = () => {
+  const open = idb.open(DB_NAME, 3);
+  open.onupgradeneeded = event => {
     const db = open.result;
+    if (event.oldVersion < 3) db.createObjectStore(DELETED, { keyPath: 'id' });
+    if (event.oldVersion >= 2) return;
     const scores = db.createObjectStore(STORE, { keyPath: 'id' });
     if (!db.objectStoreNames.contains(OLD_STORE)) return;
     const old = open.transaction!.objectStore(OLD_STORE).get('current');
     old.onsuccess = () => {
       try {
-        scores.put(toStored(crypto.randomUUID(), parseScore(old.result.score), Date.now(), null));
+        scores.put(toStored(crypto.randomUUID(), parseScore(old.result.score), Date.now(), null, null));
       } catch {
         // There was no draft, or it was broken.
       }
@@ -52,15 +67,20 @@ function openDb(idb: IDBFactory): Promise<IDBDatabase> {
   return request(open);
 }
 
-async function withStore<T>(idb: IDBFactory, mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+async function withStore<T>(
+  idb: IDBFactory,
+  mode: IDBTransactionMode,
+  run: (store: IDBObjectStore) => IDBRequest<T>,
+  name = STORE,
+): Promise<T> {
   const db = await openDb(idb);
   try {
-    const tx = db.transaction(STORE, mode);
+    const tx = db.transaction(name, mode);
     const done = new Promise<void>((resolve, reject) => {
       tx.oncomplete = () => resolve();
       tx.onerror = tx.onabort = () => reject(tx.error);
     });
-    const result = await request(run(tx.objectStore(STORE)));
+    const result = await request(run(tx.objectStore(name)));
     await done;
     return result;
   } finally {
@@ -75,7 +95,7 @@ const putStored = (record: Stored, idb: IDBFactory) => withStore(idb, 'readwrite
 export async function listScores(idb: IDBFactory = indexedDB): Promise<Entry[]> {
   const all = await withStore<Stored[]>(idb, 'readonly', s => s.getAll());
   return all
-    .map(({ score: _score, ...entry }) => entry)
+    .map(({ score: _score, ...entry }) => ({ ...entry, sync: entry.sync ?? null }))
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
@@ -92,14 +112,14 @@ export async function loadScore(id: string, idb: IDBFactory = indexedDB): Promis
 /** Adds a score and returns its id. */
 export async function addScore(score: Score, idb: IDBFactory = indexedDB, now = Date.now()): Promise<string> {
   const id = crypto.randomUUID();
-  await putStored(toStored(id, score, now, null), idb);
+  await putStored(toStored(id, score, now, null, null), idb);
   return id;
 }
 
-/** Writes the score over the stored one. The export time stays. */
+/** Writes the score over the stored one. The export time and the Drive file stay. */
 export async function saveScore(id: string, score: Score, idb: IDBFactory = indexedDB, now = Date.now()): Promise<void> {
   const before = await getStored(id, idb);
-  await putStored(toStored(id, score, now, before?.exportedAt ?? null), idb);
+  await putStored(toStored(id, score, now, before?.exportedAt ?? null, before?.sync ?? null), idb);
 }
 
 export async function renameScore(id: string, name: string, idb: IDBFactory = indexedDB, now = Date.now()): Promise<void> {
@@ -113,8 +133,35 @@ export async function duplicateScore(id: string, idb: IDBFactory = indexedDB, no
   return score ? addScore({ ...score, name: `${score.name} copy` }, idb, now) : null;
 }
 
-export async function deleteScore(id: string, idb: IDBFactory = indexedDB): Promise<void> {
+/** remember: the user deleted the score here, so the next sync deletes its Drive file too. */
+export async function deleteScore(id: string, idb: IDBFactory = indexedDB, { remember = true } = {}): Promise<void> {
+  const record = remember ? await getStored(id, idb) : undefined;
   await withStore(idb, 'readwrite', s => s.delete(id));
+  if (record?.sync) await withStore(idb, 'readwrite', s => s.put({ id, fileId: record.sync!.fileId } satisfies Deleted), DELETED);
+}
+
+export function listDeleted(idb: IDBFactory = indexedDB): Promise<Deleted[]> {
+  return withStore<Deleted[]>(idb, 'readonly', s => s.getAll(), DELETED);
+}
+
+export async function forgetDeleted(id: string, idb: IDBFactory = indexedDB): Promise<void> {
+  await withStore(idb, 'readwrite', s => s.delete(id), DELETED);
+}
+
+/** The stored text of a score and the time of its last change, for upload. */
+export async function loadRecord(id: string, idb: IDBFactory = indexedDB): Promise<{ name: string; text: string; updatedAt: number } | null> {
+  const record = await getStored(id, idb);
+  return record ? { name: record.name, text: record.score, updatedAt: record.updatedAt } : null;
+}
+
+export async function setSync(id: string, sync: SyncInfo, idb: IDBFactory = indexedDB): Promise<void> {
+  const record = await getStored(id, idb);
+  if (record) await putStored({ ...record, sync }, idb);
+}
+
+/** Stores a score that came from Drive. Throws when the text is not a score. */
+export async function putRemote(id: string, text: string, updatedAt: number, sync: SyncInfo, idb: IDBFactory = indexedDB): Promise<void> {
+  await putStored(toStored(id, parseScore(text), updatedAt, null, sync), idb);
 }
 
 export async function markExported(id: string, idb: IDBFactory = indexedDB, now = Date.now()): Promise<void> {
@@ -126,4 +173,17 @@ export async function markExported(id: string, idb: IDBFactory = indexedDB, now 
 export function exportState(entry: Entry): 'never' | 'stale' | 'current' {
   if (entry.exportedAt === null) return 'never';
   return entry.exportedAt < entry.updatedAt ? 'stale' : 'current';
+}
+
+/**
+ * Forgets which Drive file belongs to which score. The Drive files belong to one
+ * Google account. With another account they do not exist, and a sync would read
+ * that as "deleted on another device" and delete the scores here.
+ */
+export async function clearSync(idb: IDBFactory = indexedDB): Promise<void> {
+  const all = await withStore<Stored[]>(idb, 'readonly', s => s.getAll());
+  for (const record of all) {
+    if (record.sync) await putStored({ ...record, sync: null }, idb);
+  }
+  await withStore(idb, 'readwrite', s => s.clear(), DELETED);
 }
