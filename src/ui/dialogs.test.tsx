@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { NewScoreDialog, RenameDialog } from './dialogs';
+import { NewScoreDialog, RemovePageDialog, RenameDialog } from './dialogs';
 
 afterEach(cleanup);
 
@@ -34,5 +34,19 @@ describe('RenameDialog', () => {
     fireEvent.change(input, { target: { value: 'Etude' } });
     fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
     expect(onRename).toHaveBeenCalledWith('Etude');
+  });
+});
+
+describe('RemovePageDialog', () => {
+  it('asks about the page by its number, and removes it only on Remove', () => {
+    const onRemove = vi.fn();
+    const onCancel = vi.fn();
+    render(<RemovePageDialog page={2} onRemove={onRemove} onCancel={onCancel} />);
+    expect(screen.getByRole('heading').textContent).toBe('Remove page 2?');
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onRemove).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Remove page' }));
+    expect(onRemove).toHaveBeenCalledTimes(1);
   });
 });

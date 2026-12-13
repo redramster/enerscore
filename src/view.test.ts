@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PAGE_H, PAGE_W } from './model';
-import { anchor, canvasRatio, clampZoom, fit, MAX_CANVAS_PX, pageSize, placeAxis, presetZoom, ZOOM_MAX, zoomAbout } from './view';
+import { anchor, canvasRatio, clampZoom, fit, MAX_CANVAS_PX, pageSize, placeAxis, ZOOM_MAX, zoomAbout, zoomLabel, zoomSteps, nextZoom } from './view';
 
 // An 11-inch iPad in landscape, below the toolbar.
 const LANDSCAPE = fit(1180, 768);
@@ -21,17 +21,35 @@ describe('fit', () => {
 });
 
 describe('zoom', () => {
-  it('is 1 at the default, which fills the width', () => {
-    expect(presetZoom('width', LANDSCAPE)).toBe(1);
+  it('is 1 at 100%, which fills the width', () => {
     expect(pageSize(1, LANDSCAPE).w).toBe(Math.floor(PAGE_W * LANDSCAPE.kWidth));
+    expect(zoomLabel(1)).toBe('100%');
   });
 
-  it('has a large preset and a whole-page preset', () => {
-    expect(presetZoom('large', LANDSCAPE)).toBe(1.5);
-    const z = presetZoom('page', LANDSCAPE);
-    const { h } = pageSize(z, LANDSCAPE);
+  it('steps through the whole page, 100%, 150% and 200%', () => {
+    const [page, ...rest] = zoomSteps(LANDSCAPE);
+    expect(rest).toEqual([1, 1.5, 2]);
+    const { h } = pageSize(page, LANDSCAPE);
     expect(h).toBeLessThanOrEqual(768 - 2 * LANDSCAPE.pad);
     expect(h).toBeGreaterThan(768 - 2 * LANDSCAPE.pad - 2);
+    expect(zoomLabel(page)).toMatch(/^\d+%$/);
+  });
+
+  it('leaves out the whole-page step when the whole page already fits at the full width', () => {
+    expect(zoomSteps(fit(400, 2000))).toEqual([1, 1.5, 2]);
+  });
+
+  it('goes from 100% up, then to the whole page, then back to 100%', () => {
+    const page = zoomSteps(LANDSCAPE)[0];
+    expect(nextZoom(1, LANDSCAPE)).toBe(1.5);
+    expect(nextZoom(1.5, LANDSCAPE)).toBe(2);
+    expect(nextZoom(2, LANDSCAPE)).toBe(page);
+    expect(nextZoom(page, LANDSCAPE)).toBe(1);
+  });
+
+  it('goes to the next step above a pinched zoom', () => {
+    expect(nextZoom(1.23, LANDSCAPE)).toBe(1.5);
+    expect(nextZoom(2.6, LANDSCAPE)).toBe(zoomSteps(LANDSCAPE)[0]);
   });
 
   it('stays between the whole page and three times the width', () => {

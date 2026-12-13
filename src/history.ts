@@ -1,4 +1,4 @@
-import type { Score, Stroke } from './model';
+import type { Page, Score, Stroke } from './model';
 
 /**
  * An erase command keeps the stroke list of the page before and after the eraser drag.
@@ -12,6 +12,7 @@ export type Command =
   /** A placed note changed to another kind. */
   | { type: 'change'; page: number; before: Stroke[]; after: Stroke[] }
   | { type: 'addPage' }
+  | { type: 'removePage'; page: number; removed: Page }
   | { type: 'rename'; before: string; after: string };
 
 function apply(score: Score, c: Command): void {
@@ -19,6 +20,7 @@ function apply(score: Score, c: Command): void {
   else if (c.type === 'addStrokes') score.pages[c.page].strokes.push(...c.strokes);
   else if (c.type === 'erase' || c.type === 'change') score.pages[c.page].strokes = c.after.slice();
   else if (c.type === 'rename') score.name = c.after;
+  else if (c.type === 'removePage') score.pages.splice(c.page, 1);
   else score.pages.push({ strokes: [] });
 }
 
@@ -37,6 +39,8 @@ function revert(score: Score, c: Command): void {
     score.pages[c.page].strokes = c.before.slice();
   } else if (c.type === 'rename') {
     score.name = c.before;
+  } else if (c.type === 'removePage') {
+    score.pages.splice(c.page, 0, c.removed);
   } else {
     score.pages.pop();
   }
@@ -114,6 +118,8 @@ export class History {
 /** The page to show after a command was done, undone or redone, so the user sees the change. */
 export function pageToShow(c: Command, score: Score, currentPage: number, direction: 'undo' | 'redo' = 'redo'): number {
   if (c.type === 'rename') return currentPage;
+  // After a page is removed, show the page before it. After undo, show the page again.
+  if (c.type === 'removePage') return direction === 'undo' ? c.page : Math.max(c.page - 1, 0);
   if (c.type !== 'addPage') return c.page;
   return direction === 'undo' ? Math.min(currentPage, score.pages.length - 1) : score.pages.length - 1;
 }

@@ -185,6 +185,21 @@ export function PdfDialog({ onPaper, onCancel }: { onPaper(paper: Paper): void; 
   );
 }
 
+export function RemovePageDialog({ page, onRemove, onCancel }: { page: number; onRemove(): void; onCancel(): void }) {
+  return (
+    <Overlay onClose={onCancel}>
+      <div className="card">
+        <h2>Remove page {page}?</h2>
+        <p className="note">The page and everything drawn on it are removed. Undo puts it back.</p>
+        <div className="choices">
+          <button type="button" className="btn danger" onClick={onRemove}>Remove page</button>
+          <button type="button" className="btn link" onClick={onCancel}>Cancel</button>
+        </div>
+      </div>
+    </Overlay>
+  );
+}
+
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
 
 /**

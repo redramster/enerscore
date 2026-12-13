@@ -24,7 +24,8 @@ export type Dialog =
   | { kind: 'rename'; entry: Entry | null }
   | { kind: 'row'; entry: Entry }
   | { kind: 'pdf'; score: Score }
-  | { kind: 'qr' };
+  | { kind: 'qr' }
+  | { kind: 'removePage' };
 
 export type RowAction = 'open' | 'rename' | 'duplicate' | 'export' | 'pdf' | 'delete';
 
@@ -62,7 +63,7 @@ export class AppController {
   private screen: AppView['screen'] = 'starting';
   private entries: Entry[] = [];
   private dialog: Dialog | null = null;
-  private zoomLabel = 'Wide';
+  private zoomLabel = '100%';
   private stage: Stage | null = null;
   private mounted = false;
   private storageWarned = false;
@@ -288,8 +289,8 @@ export class AppController {
     this.emit();
   }
 
-  nextPreset(): void {
-    this.stage?.nextPreset();
+  nextZoom(): void {
+    this.stage?.nextZoom();
   }
 
   undo(): void {
@@ -316,6 +317,23 @@ export class AppController {
     this.history.exec(this.score, { type: 'addPage' });
     this.changed();
     this.showPage(this.score.pages.length - 1);
+  }
+
+  /** Asks first, because the page and everything on it go. Undo puts it back. */
+  askRemovePage(): void {
+    if (this.score && this.score.pages.length > 1) this.openDialog({ kind: 'removePage' });
+  }
+
+  removePage(): void {
+    const s = this.score;
+    this.closeDialog();
+    if (!s || s.pages.length < 2) return;
+    this.stage?.finishInput();
+    const command: Command = { type: 'removePage', page: this.pageIndex, removed: s.pages[this.pageIndex] };
+    this.history.exec(s, command);
+    this.note = null;
+    this.changed();
+    this.showPage(pageToShow(command, s, this.pageIndex));
   }
 
   // ---------------------------------------------------------------- list of scores
@@ -390,10 +408,6 @@ export class AppController {
     this.stage?.finishInput();
     await this.saver.flush();
     await this.exportFile(this.currentId, this.score);
-  }
-
-  showPdfDialog(): void {
-    if (this.score) this.openDialog({ kind: 'pdf', score: this.score });
   }
 
   async exportPdf(paper: Paper): Promise<void> {

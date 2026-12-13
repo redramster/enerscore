@@ -174,3 +174,30 @@ describe('pageToShow', () => {
     expect(pageToShow({ type: 'addPage' }, score, 1, 'undo')).toBe(0);
   });
 });
+
+describe('removePage', () => {
+  it('removes a page with its strokes, and undo puts it back in its place', () => {
+    const score = createScore('x');
+    const a = { strokes: [stroke(1)] };
+    const b = { strokes: [stroke(2)] };
+    const c = { strokes: [stroke(3)] };
+    score.pages = [a, b, c];
+    const h = new History();
+    h.exec(score, { type: 'removePage', page: 1, removed: b });
+    expect(score.pages).toEqual([a, c]);
+    h.undo(score);
+    expect(score.pages).toEqual([a, b, c]);
+    expect(score.pages[1]).toBe(b);
+    h.redo(score);
+    expect(score.pages).toEqual([a, c]);
+  });
+
+  it('shows the page before the removed one, and the page itself after undo', () => {
+    const score = createScore('x');
+    score.pages.push({ strokes: [] });
+    const c: Command = { type: 'removePage', page: 1, removed: { strokes: [] } };
+    expect(pageToShow(c, score, 1, 'redo')).toBe(0);
+    expect(pageToShow({ ...c, page: 0 }, score, 0, 'redo')).toBe(0);
+    expect(pageToShow(c, score, 0, 'undo')).toBe(1);
+  });
+});

@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import type { AppController } from '../app/controller';
 import { AppContext, useApp } from './context';
-import { NewScoreDialog, PdfDialog, QrDialog, RenameDialog, RowDialog } from './dialogs';
+import { NewScoreDialog, PdfDialog, QrDialog, RemovePageDialog, RenameDialog, RowDialog } from './dialogs';
 import { Library } from './Library';
 import { Toolbar } from './Toolbar';
 
@@ -52,6 +52,8 @@ function Dialogs() {
       return <PdfDialog onPaper={paper => void app.exportPdf(paper)} onCancel={close} />;
     case 'qr':
       return <QrDialog onClose={close} />;
+    case 'removePage':
+      return <RemovePageDialog page={view.pageIndex + 1} onRemove={() => app.removePage()} onCancel={close} />;
     default:
       return null;
   }

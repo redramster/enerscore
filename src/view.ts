@@ -6,9 +6,6 @@ export const ZOOM_MAX = 3;
 /** iPad Safari refuses a canvas above about 16.7 million pixels. Stay well below it. */
 export const MAX_CANVAS_PX = 12e6;
 
-export type Preset = 'width' | 'large' | 'page';
-export const PRESETS: readonly Preset[] = ['width', 'large', 'page'];
-
 /**
  * How the page fits the stage (the area below the toolbar), in CSS pixels per mm.
  * Zoom is a multiple of kWidth, so zoom 1 fills the width.
@@ -21,8 +18,23 @@ export function fit(stageW: number, stageH: number): Fit {
   return { kWidth, kPage: Math.min(kWidth, (stageH - 2 * pad) / PAGE_H), pad };
 }
 
-export function presetZoom(preset: Preset, f: Fit): number {
-  return preset === 'page' ? f.kPage / f.kWidth : preset === 'large' ? 1.5 : 1;
+/**
+ * The zoom steps of the size button, smallest first: the whole page, 100% (the full
+ * width), 150% and 200%. The whole page is left out when it fits at the full width.
+ */
+export function zoomSteps(f: Fit): number[] {
+  const page = f.kPage / f.kWidth;
+  return page < 0.99 ? [page, 1, 1.5, 2] : [1, 1.5, 2];
+}
+
+/** The step after the zoom, and after the largest step, the smallest. */
+export function nextZoom(z: number, f: Fit): number {
+  const steps = zoomSteps(f);
+  return steps.find(s => s > z + 0.01) ?? steps[0];
+}
+
+export function zoomLabel(z: number): string {
+  return `${Math.round(z * 100)}%`;
 }
 
 export function clampZoom(z: number, f: Fit): number {

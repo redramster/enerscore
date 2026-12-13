@@ -5,14 +5,13 @@ import { PAGE_H, PAGE_W, type Score, type Stroke } from '../model';
 import { canvasText, drawInkLayer, drawStaffLayer, setInkStyle } from '../render';
 import { isRepeatTap } from '../notes';
 import { isDoubleTap, isTap, type Tap } from '../tap';
-import { anchor, canvasRatio, fit, pageSize, placeAxis, presetZoom, PRESETS, zoomAbout, type Anchor, type Fit, type Preset } from '../view';
+import { anchor, canvasRatio, clampZoom, fit, nextZoom, pageSize, placeAxis, zoomAbout, zoomLabel, type Anchor, type Fit } from '../view';
 import { $ } from './dom';
 
 export const ERASER_RADIUS = 2.5;   // mm
 /** Pointer samples closer than this to the last point are dropped, mm. */
 const MIN_STEP = 0.15;
 const PALM_MS = 500;
-const PRESET_LABELS: Record<Preset, string> = { width: 'Wide', large: 'Large', page: 'Page' };
 
 export type Tool = { kind: 'pen'; width: number } | { kind: 'eraser' };
 
@@ -51,11 +50,10 @@ export class Stage {
   private readonly inkCtx = this.inkCanvas.getContext('2d')!;
   private readonly policy = new InputPolicy(PALM_MS);
 
-  // View. Zoom is a multiple of the full-width size. A pinch sets `zoom`. The size
-  // button clears it, and the preset applies.
+  // View. Zoom is a multiple of the full-width size, so 1 is 100%. A pinch and the size
+  // button both set it.
   private fit: Fit = { kWidth: 1, kPage: 1, pad: 14 };
-  private preset: Preset = 'width';
-  private zoom: number | null = null;
+  private zoom = 1;
   private x = 0;
   private y = 14;
   private w = 0;
@@ -97,11 +95,11 @@ export class Stage {
   // ---------------------------------------------------------------- view
 
   private currentZoom(): number {
-    return this.zoom ?? presetZoom(this.preset, this.fit);
+    return clampZoom(this.zoom, this.fit);
   }
 
   private zoomLabel(): string {
-    return this.zoom !== null ? `${Math.round(this.zoom * 100)}%` : PRESET_LABELS[this.preset];
+    return zoomLabel(this.currentZoom());
   }
 
   /** Puts the page box at (x, y), kept on screen. */
@@ -162,11 +160,10 @@ export class Stage {
     this.host.zoomLabelChanged(this.zoomLabel());
   }
 
-  /** The size button: the next preset, from the top of the page. */
-  nextPreset(): void {
+  /** The size button: the next zoom step, from the top of the page. */
+  nextZoom(): void {
     this.finishInput();
-    this.preset = PRESETS[(PRESETS.indexOf(this.preset) + 1) % PRESETS.length];
-    this.zoom = null;
+    this.zoom = nextZoom(this.currentZoom(), this.fit);
     this.scrollToTop();
     this.refit();
   }
