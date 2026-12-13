@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inTitleBox, layout, STAVE_HEIGHT, STAVE_SPACE, snapToStave } from './layout';
+import { inTitleBox, layout, ledgerLines, STAVE_HEIGHT, STAVE_SPACE, snapToStave } from './layout';
 import { createScore, PAGE_H, PAGE_W } from './model';
 
 describe('layout', () => {
@@ -116,5 +116,38 @@ describe('snapToStave', () => {
 
   it('leaves a point far from every stave where it is', () => {
     expect(snapToStave(single, 0, 10.37)).toBe(10.37);
+  });
+});
+
+describe('ledgerLines', () => {
+  const single = createScore('A');
+  const top = layout(single, 0).systems[0].staves[0].top;
+  const ys = (x: number, y: number) => ledgerLines(single, 0, x, y).map(l => l.points[1]);
+
+  it('draws none for a note on or next to the stave', () => {
+    expect(ys(80, top)).toEqual([]);
+    expect(ys(80, top - 1)).toEqual([]);   // the space above the top line
+    expect(ys(80, top + 4)).toEqual([]);
+    expect(ys(80, top + 9)).toEqual([]);   // the space below the bottom line
+  });
+
+  it('draws a line for each line position from the stave out to the note', () => {
+    expect(ys(80, top - 2)).toEqual([top - 2]);   // on the first ledger line
+    expect(ys(80, top - 3)).toEqual([top - 2]);   // in the space above it
+    expect(ys(80, top - 6)).toEqual([top - 2, top - 4, top - 6]);
+    expect(ys(80, top + 10)).toEqual([top + 10]);
+    expect(ys(80, top + 13)).toEqual([top + 10, top + 12]);
+  });
+
+  it('makes short horizontal lines centered on the note, wider than the head', () => {
+    const [l] = ledgerLines(single, 0, 80, top - 2);
+    expect(l.points[1]).toBe(l.points[3]);
+    expect((l.points[0] + l.points[2]) / 2).toBeCloseTo(80, 5);
+    expect(l.points[2] - l.points[0]).toBeGreaterThan(2 * 0.62 * STAVE_SPACE);
+    expect(l.points[2] - l.points[0]).toBeLessThan(2.5 * STAVE_SPACE);
+  });
+
+  it('draws none far from every stave', () => {
+    expect(ys(80, 10)).toEqual([]);
   });
 });

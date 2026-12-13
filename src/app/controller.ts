@@ -3,7 +3,7 @@ import type { Account, AuthState, GoogleAuth } from '../google/auth';
 import { loadGoogle } from '../google/gis';
 import { History, pageToShow, type Command } from '../history';
 import { addScore, deleteScore, duplicateScore, listScores, loadScore, markExported, renameScore, saveScore, type Entry } from '../library';
-import { snapToStave } from '../layout';
+import { ledgerLines, snapToStave } from '../layout';
 import { createScore, fileName, PEN_WIDTHS, serializeScore, type Arrangement, type Score } from '../model';
 import { changeNote, findNoteAt, kindForTaps, noteStrokes } from '../notes';
 import { arcFor } from '../arcs';
@@ -261,7 +261,7 @@ export class AppController {
       const taps = prev.taps + 1;
       const kind = kindForTaps(taps);
       // The note stays where the first tap placed it.
-      const next: Command = { type: 'addStrokes', page, strokes: noteStrokes(kind, prev.x, prev.y) };
+      const next: Command = { type: 'addStrokes', page, strokes: [...noteStrokes(kind, prev.x, prev.y), ...ledgerLines(s, page, prev.x, prev.y)] };
       if (this.history.replaceLast(s, prev.command, next)) {
         this.note = { ...prev, command: next, taps };
         this.changed();
@@ -288,9 +288,9 @@ export class AppController {
       this.changed();
       return;
     }
-    // A new note sits exactly on the nearest line or space.
+    // A new note sits exactly on the nearest line or space, with ledger lines above or below the stave.
     const pitchY = snapToStave(s, page, y);
-    const command: Command = { type: 'addStrokes', page, strokes: noteStrokes('filled', x, pitchY) };
+    const command: Command = { type: 'addStrokes', page, strokes: [...noteStrokes('filled', x, pitchY), ...ledgerLines(s, page, x, pitchY)] };
     this.history.exec(s, command);
     this.note = { command, taps: 1, x, y: pitchY };
     this.changed();

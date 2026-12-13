@@ -1,4 +1,4 @@
-import { PAGE_H, PAGE_W, type Score } from './model';
+import { PAGE_H, PAGE_W, type Score, type Stroke } from './model';
 import { clamp } from './util';
 
 /** Distance between two stave lines, mm. */
@@ -76,23 +76,51 @@ export function inTitleBox(score: Score, pageIndex: number, x: number, y: number
 /** Notes snap above and below a stave as far as four ledger lines. */
 const SNAP_REACH = 4 * STAVE_SPACE;
 
-/**
- * The nearest line or space position (a multiple of half a stave space) of the stave
- * nearest to y, so a note sits exactly on its pitch. A point that is far from every
- * stave stays where it is.
- */
-export function snapToStave(score: Score, pageIndex: number, y: number): number {
-  let best = y;
+/** The stave whose center is nearest to y, if y is near it (on it, or out to the ledger lines). */
+function nearestStave(score: Score, pageIndex: number, y: number): StaveLayout | null {
+  let best: StaveLayout | null = null;
   let bestCenter = Infinity;
   for (const system of layout(score, pageIndex).systems) {
     for (const stave of system.staves) {
       const outside = Math.max(stave.top - SNAP_REACH - y, y - (stave.top + STAVE_HEIGHT + SNAP_REACH), 0);
       if (outside > STAVE_SPACE) continue;
       const center = Math.abs(y - (stave.top + STAVE_HEIGHT / 2));
-      if (center >= bestCenter) continue;
-      bestCenter = center;
-      best = stave.top + Math.round((y - stave.top) / (STAVE_SPACE / 2)) * (STAVE_SPACE / 2);
+      if (center < bestCenter) {
+        bestCenter = center;
+        best = stave;
+      }
     }
   }
   return best;
+}
+
+/**
+ * The nearest line or space position (a multiple of half a stave space) of the stave
+ * nearest to y, so a note sits exactly on its pitch. A point that is far from every
+ * stave stays where it is.
+ */
+export function snapToStave(score: Score, pageIndex: number, y: number): number {
+  const stave = nearestStave(score, pageIndex, y);
+  if (!stave) return y;
+  return stave.top + Math.round((y - stave.top) / (STAVE_SPACE / 2)) * (STAVE_SPACE / 2);
+}
+
+/** A ledger line is a little thicker than a stave line and sticks out on both sides of the head. */
+const LEDGER_WIDTH = 0.22;
+const LEDGER_HALF = 0.62 * STAVE_SPACE + 0.4 * STAVE_SPACE;
+
+/**
+ * The ledger lines for a note head at (x, y) above or below its stave: one at each line
+ * position from the stave out to the note. They are ordinary strokes.
+ */
+export function ledgerLines(score: Score, pageIndex: number, x: number, y: number): Stroke[] {
+  const stave = nearestStave(score, pageIndex, y);
+  if (!stave) return [];
+  const bottom = stave.top + STAVE_HEIGHT;
+  const out: Stroke[] = [];
+  const line = (ly: number) => out.push({ width: LEDGER_WIDTH, points: [x - LEDGER_HALF, ly, x + LEDGER_HALF, ly] });
+  // A small allowance, so a note exactly on a line position gets its line.
+  for (let ly = stave.top - STAVE_SPACE; ly >= y - 0.01; ly -= STAVE_SPACE) line(ly);
+  for (let ly = bottom + STAVE_SPACE; ly <= y + 0.01; ly += STAVE_SPACE) line(ly);
+  return out;
 }
