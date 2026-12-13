@@ -48,6 +48,12 @@ export function noteParts(strokes: Stroke[], score: Score, pageIndex: number, x:
 
 const shift = (s: Stroke, dx: number, dy: number): Stroke => ({ width: s.width, points: s.points.map((v, i) => v + (i % 2 ? dy : dx)) });
 
+/** The strokes with the ones at the given places moved by (dx, dy). */
+export function shiftStrokes(strokes: Stroke[], places: Iterable<number>, dx: number, dy: number): Stroke[] {
+  const moved = new Set(places);
+  return strokes.map((s, i) => (moved.has(i) ? shift(s, dx, dy) : s));
+}
+
 /** The strokes while the note moves by (dx, dy): its parts and ledger lines follow as they are. */
 export function moveNote(strokes: Stroke[], parts: NoteParts, dx: number, dy: number): Stroke[] {
   const moved = new Set([...parts.moving, ...parts.ledgers]);

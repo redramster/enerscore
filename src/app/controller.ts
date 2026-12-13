@@ -6,7 +6,7 @@ import { addScore, deleteScore, duplicateScore, listScores, loadScore, markExpor
 import { layout, ledgerLines, snapToStave } from '../layout';
 import { cleanLine, createScore, fileName, PEN_WIDTHS, serializeScore, type Arrangement, type LineOptions, type Score } from '../model';
 import { changeNote, findNoteAt, kindForTaps, noteStrokes } from '../notes';
-import { dropNote, moveNote, noteParts, type NoteParts } from '../notemove';
+import { dropNote, moveNote, noteParts, shiftStrokes, type NoteParts } from '../notemove';
 import { arcFor, findArcAt, toggleTriplet } from '../arcs';
 import { beamFor, changeBeams, findBeamAt } from '../beams';
 import { changeFlags, findStemAt } from '../flags';
@@ -91,8 +91,11 @@ export class AppController {
   private updateIfReady: () => void = () => {};
   /** The note that the last pen tap placed, so a quick repeat tap can change it. */
   private note: { command: Command; taps: number; x: number; y: number } | null = null;
-  /** A note being dragged: the page's strokes before, its parts, and how far it has moved. */
-  private noteDrag: { page: number; before: Stroke[]; parts: NoteParts; dx: number; dy: number } | null = null;
+  /**
+   * A note or chord name being dragged: the page's strokes before, what moves, and how
+   * far. A note snaps to a line or space when dropped; a chord name lands where it is.
+   */
+  private picked: { page: number; before: Stroke[]; note: NoteParts | null; places: number[]; dx: number; dy: number } | null = null;
   /** The strokes of the letter being written with the chords tool. */
   private letter: { page: number; commands: Command[]; strokes: Stroke[]; timer: number } | null = null;
   private readonly history = new History();
@@ -193,11 +196,11 @@ export class AppController {
         this.emit();
       },
       noteTapped: (x, y, repeat) => this.noteTapped(x, y, repeat),
-      noteAt: (x, y) => this.toolKind === 'pen' && !!this.score && findNoteAt(this.score.pages[this.pageIndex].strokes, x, y) !== null,
-      pickUpNote: (x, y) => this.pickUpNote(x, y),
-      dragNote: (dx, dy) => this.dragNote(dx, dy),
-      dropNote: () => this.dropNote(),
-      cancelNoteDrag: () => this.cancelNoteDrag(),
+      canPickUp: (x, y) => this.pickable(x, y) !== null,
+      pickUp: (x, y) => this.pickUp(x, y),
+      dragPicked: (dx, dy) => this.dragPicked(dx, dy),
+      dropPicked: () => this.dropPicked(),
+      cancelPicked: () => this.cancelPicked(),
       titleDoubleTapped: firstTapMarked => {
         if (this.score && firstTapMarked && this.note && this.history.discard(this.score, this.note.command)) {
           this.note = null;
@@ -318,44 +321,57 @@ export class AppController {
     this.changed();
   }
 
-  // ---------------------------------------------------------------- dragging a note
+  // ---------------------------------------------------------------- dragging a note or chord
 
-  private pickUpNote(x: number, y: number): boolean {
+  /** What a hold at (x, y) would pick up: with the pen a note or a chord name, with the chords tool a chord name. */
+  private pickable(x: number, y: number): { note: NoteParts | null; places: number[] } | null {
     const s = this.score;
-    if (!s || this.toolKind !== 'pen') return false;
-    const before = s.pages[this.pageIndex].strokes;
-    const parts = noteParts(before, s, this.pageIndex, x, y);
-    if (!parts) return false;
-    this.noteDrag = { page: this.pageIndex, before, parts, dx: 0, dy: 0 };
+    if (!s || this.toolKind === 'eraser') return null;
+    const strokes = s.pages[this.pageIndex].strokes;
+    if (this.toolKind === 'pen') {
+      const note = noteParts(strokes, s, this.pageIndex, x, y);
+      if (note) return { note, places: note.moving };
+    }
+    const hit = findChordAt(strokes, x, y);
+    if (!hit) return null;
+    return { note: null, places: Array.from({ length: hit.chord.count }, (_, k) => hit.chord.start + k) };
+  }
+
+  private pickUp(x: number, y: number): boolean {
+    const s = this.score;
+    const what = this.pickable(x, y);
+    if (!s || !what) return false;
+    this.readLetterNow();
+    this.picked = { page: this.pageIndex, before: s.pages[this.pageIndex].strokes, ...what, dx: 0, dy: 0 };
     this.note = null;
     return true;
   }
 
-  private dragNote(dx: number, dy: number): void {
-    const d = this.noteDrag;
-    if (!d || !this.score) return;
-    d.dx = dx;
-    d.dy = dy;
-    this.score.pages[d.page].strokes = moveNote(d.before, d.parts, dx, dy);
+  private dragPicked(dx: number, dy: number): void {
+    const p = this.picked;
+    if (!p || !this.score) return;
+    p.dx = dx;
+    p.dy = dy;
+    this.score.pages[p.page].strokes = p.note ? moveNote(p.before, p.note, dx, dy) : shiftStrokes(p.before, p.places, dx, dy);
   }
 
-  /** The note lands on the nearest line or space. One undo puts it back. */
-  private dropNote(): void {
-    const d = this.noteDrag;
-    this.noteDrag = null;
+  /** A note lands on the nearest line or space, a chord name where it is. One undo puts it back. */
+  private dropPicked(): void {
+    const p = this.picked;
+    this.picked = null;
     const s = this.score;
-    if (!d || !s) return;
-    const after = dropNote(d.before, d.parts, d.dx, d.dy, s, d.page);
-    s.pages[d.page].strokes = d.before;
-    if (Math.hypot(d.dx, d.dy) < 0.3) return;
-    this.history.exec(s, { type: 'change', page: d.page, before: d.before.slice(), after });
+    if (!p || !s) return;
+    const after = p.note ? dropNote(p.before, p.note, p.dx, p.dy, s, p.page) : shiftStrokes(p.before, p.places, p.dx, p.dy);
+    s.pages[p.page].strokes = p.before;
+    if (Math.hypot(p.dx, p.dy) < 0.3) return;
+    this.history.exec(s, { type: 'change', page: p.page, before: p.before.slice(), after });
     this.changed();
   }
 
-  private cancelNoteDrag(): void {
-    const d = this.noteDrag;
-    this.noteDrag = null;
-    if (d && this.score) this.score.pages[d.page].strokes = d.before;
+  private cancelPicked(): void {
+    const p = this.picked;
+    this.picked = null;
+    if (p && this.score) this.score.pages[p.page].strokes = p.before;
   }
 
   // ---------------------------------------------------------------- chords

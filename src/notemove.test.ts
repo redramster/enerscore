@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { changeFlags, findStemAt, placedStems } from './flags';
 import { layout, ledgerLines } from './layout';
 import { createScore, type Stroke } from './model';
-import { dropNote, moveNote, noteParts } from './notemove';
+import { dropNote, moveNote, noteParts, shiftStrokes } from './notemove';
+import { chordName, chordStrokes, placedChords } from './chords';
 import { findHead, findNoteAt, noteStrokes } from './notes';
 import { stemFor } from './stems';
 
@@ -66,5 +67,19 @@ describe('moving a note', () => {
     expect(ledgers(dropNote(strokes, parts, 0, 6, score, 0))).toHaveLength(0);   // into the stave
     expect(ledgers(dropNote(strokes, parts, 0, -2.1, score, 0)).map(l => l.points[1])).toEqual([top - 2, top - 4, top - 6]);
     expect(ledgers(dropNote(strokes, parts, 0, 13.9, score, 0)).map(l => l.points[1])).toEqual([top + 10]);   // below the stave
+  });
+});
+
+describe('moving a chord name', () => {
+  it('moves all its strokes, and it is still a chord the chords tool can read', () => {
+    const chord = chordStrokes({ root: 'B', accidental: '♭', suffix: 'm7', bass: { root: 'F' } }, 50, 30);
+    const strokes = [other, ...chord, other];
+    const [c] = placedChords(strokes);
+    const moved = shiftStrokes(strokes, Array.from({ length: c.count }, (_, k) => c.start + k), 12.345, -3.21);
+    expect(moved[0]).toBe(other);
+    const [m] = placedChords(moved);
+    expect(chordName(m)).toBe('B♭m7/F');
+    expect(m.x).toBeCloseTo(62.35, 1);
+    expect(m.y).toBeCloseTo(26.79, 1);
   });
 });
