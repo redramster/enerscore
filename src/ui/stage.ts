@@ -5,7 +5,7 @@ import { PAGE_H, PAGE_W, type Score, type Stroke } from '../model';
 import { canvasText, drawInkLayer, drawStaffLayer, setInkStyle } from '../render';
 import { isRepeatTap } from '../notes';
 import { isDoubleTap, isTap, type Tap } from '../tap';
-import { anchor, canvasRatio, clampZoom, fit, nextZoom, pageSize, placeAxis, zoomAbout, zoomLabel, type Anchor, type Fit } from '../view';
+import { type Anchor, anchor, canvasRatio, clampZoom, fit, type Fit, nextZoom, pageSize, placeAxis, swipeDirection, zoomAbout, zoomLabel, zoomSteps } from '../view';
 import { $ } from './dom';
 
 export const ERASER_RADIUS = 2.5;   // mm
@@ -41,6 +41,8 @@ export type StageHost = {
   dragPicked(dx: number, dy: number): void;
   dropPicked(): void;
   cancelPicked(): void;
+  /** Full screen: a swipe turns the page. */
+  swipePage(direction: 'next' | 'prev'): void;
 };
 
 /** Holding the pen this long, and this still, on a note picks it up. */
@@ -66,6 +68,9 @@ export class Stage {
   // button both set it.
   private fit: Fit = { kWidth: 1, kPage: 1, pad: 14 };
   private zoom = 1;
+  /** Full screen: the whole page shows, nothing draws, and a swipe turns the page. */
+  private reading = false;
+  private swipe: { id: number; x: number; y: number; time: number } | null = null;
   private x = 0;
   private y = 14;
   private w = 0;
@@ -111,6 +116,7 @@ export class Stage {
   // ---------------------------------------------------------------- view
 
   private currentZoom(): number {
+    if (this.reading) return zoomSteps(this.fit)[0];   // the whole page
     return clampZoom(this.zoom, this.fit);
   }
 
@@ -230,8 +236,22 @@ export class Stage {
     return e.pointerType === 'pen' ? 'pen' : e.pointerType === 'touch' ? 'touch' : 'mouse';
   }
 
+  /** Full screen on or off. The zoom from before comes back when it ends. */
+  setReading(on: boolean): void {
+    this.finishInput();
+    this.reading = on;
+    this.swipe = null;
+    this.scrollToTop();
+    this.refit();
+  }
+
   private onDown(e: PointerEvent): void {
     if (!this.host.score() || onButton(e)) return;
+    if (this.reading) {
+      e.preventDefault();
+      if (!this.swipe) this.swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, time: performance.now() };
+      return;
+    }
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
     if (e.pointerType === 'touch') this.touchPoints.set(e.pointerId, [e.clientX, e.clientY]);
@@ -244,7 +264,7 @@ export class Stage {
   }
 
   private onMove(e: PointerEvent): void {
-    if (onButton(e)) return;
+    if (onButton(e) || this.reading) return;
     const point = this.touchPoints.get(e.pointerId);
     const dx = point ? e.clientX - point[0] : 0;
     const dy = point ? e.clientY - point[1] : 0;
@@ -299,6 +319,15 @@ export class Stage {
 
   private onUp(e: PointerEvent): void {
     if (onButton(e)) return;
+    if (this.reading) {
+      const s = this.swipe;
+      if (s && s.id === e.pointerId) {
+        this.swipe = null;
+        const turn = swipeDirection(e.clientX - s.x, e.clientY - s.y, performance.now() - s.time);
+        if (turn) this.host.swipePage(turn);
+      }
+      return;
+    }
     this.touchPoints.delete(e.pointerId);
     const effects = this.policy.up(e.pointerId, this.kind(e), performance.now(), e.type === 'pointercancel');
     if (effects.length) e.preventDefault();

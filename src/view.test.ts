@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PAGE_H, PAGE_W } from './model';
-import { anchor, canvasRatio, clampZoom, fit, MAX_CANVAS_PX, pageSize, placeAxis, ZOOM_MAX, zoomAbout, zoomLabel, zoomSteps, nextZoom } from './view';
+import { anchor, canvasRatio, clampZoom, fit, MAX_CANVAS_PX, pageSize, placeAxis, swipeDirection, ZOOM_MAX, zoomAbout, zoomLabel, zoomSteps, nextZoom } from './view';
 
 // An 11-inch iPad in landscape, below the toolbar.
 const LANDSCAPE = fit(1180, 768);
@@ -114,5 +114,18 @@ describe('canvasRatio', () => {
     const r = canvasRatio(w, h, 2);
     expect(r).toBeLessThan(2);
     expect(w * r * h * r).toBeLessThanOrEqual(MAX_CANVAS_PX * 1.001);
+  });
+});
+
+describe('swipeDirection', () => {
+  it('turns to the next page on a swipe to the left, and back on a swipe to the right', () => {
+    expect(swipeDirection(-120, 10, 200)).toBe('next');
+    expect(swipeDirection(150, -20, 300)).toBe('prev');
+  });
+
+  it('turns no page on a short, slow or mostly vertical movement', () => {
+    expect(swipeDirection(-40, 0, 100)).toBeNull();
+    expect(swipeDirection(-200, 0, 1500)).toBeNull();
+    expect(swipeDirection(-100, 90, 200)).toBeNull();
   });
 });

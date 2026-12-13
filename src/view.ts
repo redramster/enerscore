@@ -76,3 +76,14 @@ export function zoomAbout(z: number, f: Fit, cx: number, cy: number, a: Anchor):
 export function canvasRatio(w: number, h: number, devicePixelRatio: number): number {
   return Math.min(devicePixelRatio, Math.sqrt(MAX_CANVAS_PX / (w * h)));
 }
+
+/** A swipe must move this far sideways (CSS pixels), mostly sideways, and quickly, to turn a page. */
+const SWIPE_MIN = 60;
+const SWIPE_SLANT = 1.5;
+const SWIPE_MAX_MS = 1000;
+
+/** The page turn that a finger or pen movement makes in full screen: a swipe to the left goes to the next page. */
+export function swipeDirection(dx: number, dy: number, ms: number): 'next' | 'prev' | null {
+  if (Math.abs(dx) < SWIPE_MIN || Math.abs(dx) < SWIPE_SLANT * Math.abs(dy) || ms > SWIPE_MAX_MS) return null;
+  return dx < 0 ? 'next' : 'prev';
+}

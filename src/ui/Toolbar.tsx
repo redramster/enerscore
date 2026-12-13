@@ -13,6 +13,9 @@ export function Toolbar() {
       </button>
       <span id="scoreName">{view.scoreName ?? 'Enerscore'}</span>
       <span className="grow" />
+      <button className="tb" title="Full screen" aria-label="Full screen" disabled={!has} onClick={() => app.enterFullScreen()}>
+        {Icons.expand}
+      </button>
       <button className="tb" id="zoomBtn" title="Zoom" aria-label="Zoom" disabled={!has} onClick={() => app.nextZoom()}>
         {view.zoomLabel}
       </button>

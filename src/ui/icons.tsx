@@ -5,6 +5,8 @@ const pen = (width: number) => icon(<path strokeWidth={width} d="M4 16c3-9 5-9 7
 
 export const Icons = {
   pens: [pen(1.1), pen(2.3), pen(3.8)],
+  expand: icon(<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />),
+  collapse: icon(<path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" />),
   more: icon(<><circle cx="5.5" cy="12" r="2.1" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none" /><circle cx="18.5" cy="12" r="2.1" fill="currentColor" stroke="none" /></>),
   notes: icon(
     <>

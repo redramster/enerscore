@@ -56,6 +56,8 @@ export type AppView = {
   scoreName: string | null;
   pageIndex: number;
   pageCount: number;
+  /** Full screen: no bars, the whole page, and a swipe turns the page. */
+  fullScreen: boolean;
   /** Where the options button of each line of the page goes, in page units (mm). */
   lineButtons: { line: number; x: number; y: number }[];
   toolKind: ToolKind;
@@ -85,6 +87,9 @@ export class AppController {
   private entries: Entry[] = [];
   private dialog: Dialog | null = null;
   private zoomLabel = '100%';
+  private fullScreen = false;
+  /** The browser is in full screen for us, so leaving it ends our full screen too. */
+  private askedBrowserFullScreen = false;
   private stage: Stage | null = null;
   private mounted = false;
   private storageWarned = false;
@@ -147,7 +152,8 @@ export class AppController {
       scoreName: s?.name ?? null,
       pageIndex: this.pageIndex,
       pageCount: s?.pages.length ?? 0,
-      lineButtons: s ? layout(s, this.pageIndex).systems.map((sys, line) => ({ line, x: sys.x0 - 7, y: (sys.top + sys.bottom) / 2 })) : [],
+      fullScreen: this.fullScreen,
+      lineButtons: s && !this.fullScreen ? layout(s, this.pageIndex).systems.map((sys, line) => ({ line, x: sys.x0 - 7, y: (sys.top + sys.bottom) / 2 })) : [],
       toolKind: this.toolKind,
       penIndex: this.penIndex,
       canUndo: this.history.canUndo,
@@ -201,6 +207,7 @@ export class AppController {
       dragPicked: (dx, dy) => this.dragPicked(dx, dy),
       dropPicked: () => this.dropPicked(),
       cancelPicked: () => this.cancelPicked(),
+      swipePage: direction => this.showPage(this.pageIndex + (direction === 'next' ? 1 : -1)),
       titleDoubleTapped: firstTapMarked => {
         if (this.score && firstTapMarked && this.note && this.history.discard(this.score, this.note.command)) {
           this.note = null;
@@ -211,6 +218,14 @@ export class AppController {
       },
     });
     // Without this, iPad Safari scrolls or zooms the page under the pen.
+    // When the browser leaves full screen by itself (Esc on a computer), the bars come back too.
+    const leftBrowserFullScreen = () => {
+      const doc = document as Document & { webkitFullscreenElement?: Element };
+      if (!doc.fullscreenElement && !doc.webkitFullscreenElement && this.fullScreen && this.askedBrowserFullScreen) this.exitFullScreen();
+      this.askedBrowserFullScreen = !!(doc.fullscreenElement || doc.webkitFullscreenElement);
+    };
+    document.addEventListener('fullscreenchange', leftBrowserFullScreen);
+    document.addEventListener('webkitfullscreenchange', leftBrowserFullScreen);
     // A button on the page keeps its tap, so iPad Safari still sends it a click.
     document.getElementById('stage')!.addEventListener(
       'touchstart',
@@ -491,6 +506,37 @@ export class AppController {
     this.changed();
   }
 
+  // ---------------------------------------------------------------- full screen
+
+  /** Hides the bars and shows the whole page; a swipe turns the page. The browser goes full screen where it can. */
+  enterFullScreen(): void {
+    if (!this.score || this.fullScreen) return;
+    this.readLetterNow();
+    this.fullScreen = true;
+    this.stage?.setReading(true);
+    this.emit();
+    const root = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => void };
+    try {
+      const asked = root.requestFullscreen ? root.requestFullscreen() : root.webkitRequestFullscreen?.();
+      void Promise.resolve(asked).catch(() => {});
+    } catch {
+      // The browser has no full screen for pages (an iPhone, or the app on the Home Screen). The bars are hidden anyway.
+    }
+    // The stage is larger once the bars are gone.
+    requestAnimationFrame(() => this.stage?.refit());
+  }
+
+  exitFullScreen(): void {
+    if (!this.fullScreen) return;
+    this.fullScreen = false;
+    this.stage?.setReading(false);
+    this.emit();
+    const doc = document as Document & { webkitFullscreenElement?: Element; webkitExitFullscreen?: () => void };
+    if (doc.fullscreenElement) void doc.exitFullscreen().catch(() => {});
+    else if (doc.webkitFullscreenElement) doc.webkitExitFullscreen?.();
+    requestAnimationFrame(() => this.stage?.refit());
+  }
+
   setChordTool(): void {
     this.toolKind = 'chord';
     this.stage?.hideEraserCursor();
@@ -602,6 +648,7 @@ export class AppController {
 
   /** Closes the open score and shows the list of scores. */
   async showLibrary(): Promise<void> {
+    this.exitFullScreen();
     this.stage?.finishInput();
     this.readLetterNow();
     await this.saver.flush();
@@ -770,6 +817,7 @@ export class AppController {
       return;
     }
     if (this.screen !== 'editor') return;
+    if (this.fullScreen && e.key === 'Escape') return this.exitFullScreen();
     const mod = e.metaKey || e.ctrlKey;
     const key = e.key.toLowerCase();
     if (mod && key === 'z') {

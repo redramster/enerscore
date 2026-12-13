@@ -23,8 +23,8 @@ function Shell() {
 
   return (
     <>
-      <div id="app">
-        <Toolbar />
+      <div id="app" className={view.fullScreen ? 'full' : undefined}>
+        {!view.fullScreen && <Toolbar />}
         {/* The Stage class owns these elements: their size, position and drawing. */}
         <div id="stage">
           <div id="page">
@@ -47,7 +47,17 @@ function Shell() {
             ))}
           </div>
         </div>
-        <Tools />
+        {!view.fullScreen && <Tools />}
+        {view.fullScreen && (
+          <>
+            <button type="button" className="exitFull" title="Leave full screen" aria-label="Leave full screen" onClick={() => app.exitFullScreen()}>
+              {Icons.collapse}
+            </button>
+            <div className="fullPage" aria-live="polite">
+              {view.pageIndex + 1} / {view.pageCount}
+            </div>
+          </>
+        )}
         <Library />
       </div>
       <Dialogs />
