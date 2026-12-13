@@ -11,7 +11,7 @@ export function installBrowserHandlers(app: AppController): void {
   document.addEventListener(
     'touchmove',
     e => {
-      if (!(e.target as Element).closest('#toolbar, .card, #library, .popover')) e.preventDefault();
+      if (!(e.target as Element).closest('#toolbar, #bottombar, .card, #library, .popover')) e.preventDefault();
     },
     { passive: false },
   );

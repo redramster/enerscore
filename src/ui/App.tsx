@@ -4,6 +4,7 @@ import { AppContext, useApp } from './context';
 import { ChordVariationsDialog, NewScoreDialog, PdfDialog, QrDialog, RemovePageDialog, RenameDialog, RowDialog } from './dialogs';
 import { Library } from './Library';
 import { Toolbar } from './Toolbar';
+import { Tools } from './Tools';
 
 export function App({ app }: { app: AppController }) {
   return (
@@ -30,6 +31,7 @@ function Shell() {
             <div id="eraserCursor" />
           </div>
         </div>
+        <Tools />
         <Library />
       </div>
       <Dialogs />

@@ -34,6 +34,12 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
   overflow-x: auto; overflow-y: hidden; touch-action: pan-x; scrollbar-width: none;
 }
 #toolbar::-webkit-scrollbar { display: none; }
+#bottombar {
+  flex: none; height: calc(var(--bar-h) + env(safe-area-inset-bottom));
+  padding: 0 max(6px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(6px, env(safe-area-inset-left));
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  background: var(--panel); border-top: 1px solid var(--line);
+}
 .tb {
   flex: none; min-width: 44px; height: 44px; padding: 0 10px;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
