@@ -1,8 +1,10 @@
 import { useEffect } from 'react';
 import type { AppController } from '../app/controller';
 import { AppContext, useApp } from './context';
-import { ChordVariationsDialog, NewScoreDialog, PdfDialog, QrDialog, RemovePageDialog, RenameDialog, RowDialog } from './dialogs';
+import { ChordVariationsDialog, LineOptionsDialog, NewScoreDialog, PdfDialog, QrDialog, RemovePageDialog, RenameDialog, RowDialog } from './dialogs';
 import { Library } from './Library';
+import { PAGE_H, PAGE_W } from '../model';
+import { Icons } from './icons';
 import { Toolbar } from './Toolbar';
 import { Tools } from './Tools';
 
@@ -29,6 +31,20 @@ function Shell() {
             <canvas id="staff" />
             <canvas id="ink" className={view.toolKind === 'eraser' ? 'erasing' : undefined} />
             <div id="eraserCursor" />
+            {view.lineButtons.map(b => (
+              <button
+                key={b.line}
+                type="button"
+                className="lineBtn"
+                data-no-ink
+                title={`Line ${b.line + 1} options`}
+                aria-label={`Line ${b.line + 1} options`}
+                style={{ left: `${(b.x / PAGE_W) * 100}%`, top: `${(b.y / PAGE_H) * 100}%` }}
+                onClick={() => app.openLineOptions(b.line)}
+              >
+                {Icons.more}
+              </button>
+            ))}
           </div>
         </div>
         <Tools />
@@ -65,6 +81,8 @@ function Dialogs() {
           onCancel={close}
         />
       );
+    case 'lineOptions':
+      return <LineOptionsDialog line={dialog.line} options={dialog.options} defaultBars={dialog.defaultBars} onSave={o => app.saveLineOptions(o)} onCancel={close} />;
     case 'removePage':
       return <RemovePageDialog page={view.pageIndex + 1} onRemove={() => app.removePage()} onCancel={close} />;
     default:

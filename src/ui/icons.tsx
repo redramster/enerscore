@@ -5,6 +5,15 @@ const pen = (width: number) => icon(<path strokeWidth={width} d="M4 16c3-9 5-9 7
 
 export const Icons = {
   pens: [pen(1.1), pen(2.3), pen(3.8)],
+  more: icon(<><circle cx="5.5" cy="12" r="2.1" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none" /><circle cx="18.5" cy="12" r="2.1" fill="currentColor" stroke="none" /></>),
+  notes: icon(
+    <>
+      <ellipse cx="6.5" cy="18" rx="2.8" ry="2.1" fill="currentColor" stroke="none" />
+      <ellipse cx="17.5" cy="16" rx="2.8" ry="2.1" fill="currentColor" stroke="none" />
+      <path d="M9.2 18V6.2M20.2 16V4.2" />
+      <path d="M9.2 6.2l11-2" strokeWidth={3} strokeLinecap="butt" />
+    </>,
+  ),
   eraser: icon(<><path d="M14.5 4.5l5 5-9 9h-4L3.5 15.5z" /><path d="M9 10l5 5" /><path d="M10.5 18.5H20" /></>),
   undo: icon(<><path d="M8 5L3 10l5 5" /><path d="M3 10h11a5 5 0 0 1 0 10h-3" /></>),
   redo: icon(<><path d="M16 5l5 5-5 5" /><path d="M21 10H10a5 5 0 0 0 0 10h3" /></>),

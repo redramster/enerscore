@@ -60,3 +60,22 @@ describe('fileName', () => {
     expect(fileName(createScore('Sonata: No. 1/2'))).toBe('Sonata_ No. 1_2.score.json');
   });
 });
+
+describe('line options in the file', () => {
+  it('keeps the options of each line through a save and load', () => {
+    const s = createScore('A');
+    s.pages[0].lines = [null, { bars: 3, time: '3/4', bar: [{ repeatStart: true }, {}, { repeatEnd: true, volta: 1 }] }];
+    expect(parseScore(serializeScore(s)).pages[0].lines).toEqual(s.pages[0].lines);
+  });
+
+  it('writes no lines for a page without options, so old files stay the same', () => {
+    const s = createScore('A');
+    s.pages[0].lines = [null, { bar: [{}, {}] }];
+    expect(JSON.parse(serializeScore(s)).pages[0].lines).toBeUndefined();
+  });
+
+  it('leaves out options that a file has wrong', () => {
+    const text = JSON.stringify({ version: 1, name: 'A', arrangement: 'single', barsPerLine: 4, pages: [{ strokes: [], lines: [{ bars: 99, time: '7/3', bar: [{ repeatStart: 'yes', volta: 9 }, { repeatEnd: true }] }] }] });
+    expect(parseScore(text).pages[0].lines).toEqual([{ bar: [{}, { repeatEnd: true }] }]);
+  });
+});

@@ -228,3 +228,26 @@ input.invalid { border-color: #c0392b; }
 .segmented button { flex: 1; height: 40px; border: 0; border-right: 1px solid var(--line); background: var(--panel); font: inherit; font-weight: 600; cursor: pointer; }
 .segmented button:last-child { border-right: 0; }
 .segmented button.on { background: #1f1f1d; color: #fff; }
+
+/* ---------- line options ---------- */
+.lineBtn {
+  position: absolute; z-index: 2; transform: translate(-50%, -50%);
+  width: 30px; height: 30px; padding: 0; border: 1px solid var(--line); border-radius: 50%;
+  background: var(--panel); color: var(--muted); cursor: pointer; display: grid; place-items: center;
+  opacity: .75;
+}
+.lineBtn:hover { opacity: 1; }
+.lineBtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; }
+@media print { .lineBtn { display: none; } }
+.lineCard { max-width: 460px; }
+.stepper { display: inline-flex; align-items: center; gap: 12px; }
+.stepper button { width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font: inherit; font-size: 20px; cursor: pointer; }
+.stepper button:disabled { opacity: .35; cursor: default; }
+.stepper span { min-width: 24px; text-align: center; font-weight: 650; font-variant-numeric: tabular-nums; }
+.timeChoices { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.timeChoices button, .barRow > button, .voltas button { height: 38px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font: inherit; font-weight: 600; cursor: pointer; }
+.timeChoices button.on, .barRow > button.on, .voltas button.on { background: #1f1f1d; color: #fff; border-color: #1f1f1d; }
+.barRows { display: flex; flex-direction: column; gap: 6px; max-height: 260px; overflow: auto; }
+.barRow { display: grid; grid-template-columns: 56px 44px 44px 1fr; gap: 6px; align-items: center; }
+.barName { font-size: 13px; color: var(--muted); }
+.voltas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }

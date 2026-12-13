@@ -215,7 +215,7 @@ export class Stage {
   }
 
   private onDown(e: PointerEvent): void {
-    if (!this.host.score()) return;
+    if (!this.host.score() || onButton(e)) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
     if (e.pointerType === 'touch') this.touchPoints.set(e.pointerId, [e.clientX, e.clientY]);
@@ -228,6 +228,7 @@ export class Stage {
   }
 
   private onMove(e: PointerEvent): void {
+    if (onButton(e)) return;
     const point = this.touchPoints.get(e.pointerId);
     const dx = point ? e.clientX - point[0] : 0;
     const dy = point ? e.clientY - point[1] : 0;
@@ -274,6 +275,7 @@ export class Stage {
   }
 
   private onUp(e: PointerEvent): void {
+    if (onButton(e)) return;
     this.touchPoints.delete(e.pointerId);
     const effects = this.policy.up(e.pointerId, this.kind(e), performance.now(), e.type === 'pointercancel');
     if (effects.length) e.preventDefault();
@@ -459,4 +461,9 @@ export class Stage {
     this.y -= e.deltaY;
     this.place();
   }
+}
+
+/** Buttons on the page, such as a line's options button, take their own taps: no ink. */
+function onButton(e: Event): boolean {
+  return e.target instanceof Element && e.target.closest('[data-no-ink]') !== null;
 }

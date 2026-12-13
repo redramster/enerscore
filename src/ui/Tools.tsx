@@ -5,7 +5,7 @@ import { useDismiss } from './useDismiss';
 
 const PEN_LABELS = ['Thin', 'Medium', 'Thick'];
 
-/** The bar at the bottom of the score screen: the tools and undo / redo, near the hand that writes. */
+/** The bar at the bottom of the score screen: undo / redo and the tools, near the hand that writes. */
 export function Tools() {
   const [view, app] = useApp();
   const has = view.scoreName !== null;
@@ -20,6 +20,13 @@ export function Tools() {
   return (
     <>
       <div id="bottombar">
+        <button className="tb" title="Undo" aria-label="Undo" disabled={!view.canUndo} onClick={() => app.undo()}>
+          {Icons.undo}
+        </button>
+        <button className="tb" title="Redo" aria-label="Redo" disabled={!view.canRedo} onClick={() => app.redo()}>
+          {Icons.redo}
+        </button>
+        <span className="sep" />
         <button
           ref={buttonRef}
           className={`tb${view.toolKind === 'pen' ? ' active' : ''}`}
@@ -34,20 +41,13 @@ export function Tools() {
             setPenMenu(open => (open ? null : { left: r.left, bottom: window.innerHeight - r.top + 6 }));
           }}
         >
-          {Icons.pens[view.penIndex]}
-        </button>
-        <button className={`tb${view.toolKind === 'eraser' ? ' active' : ''}`} title="Eraser" aria-label="Eraser" disabled={!has} onClick={() => app.setEraser()}>
-          {Icons.eraser}
+          {Icons.notes}
         </button>
         <button className={`tb chordBtn${view.toolKind === 'chord' ? ' active' : ''}`} title="Chords" aria-label="Chords" disabled={!has} onClick={() => app.setChordTool()}>
           C<sup>7</sup>
         </button>
-        <span className="sep" />
-        <button className="tb" title="Undo" aria-label="Undo" disabled={!view.canUndo} onClick={() => app.undo()}>
-          {Icons.undo}
-        </button>
-        <button className="tb" title="Redo" aria-label="Redo" disabled={!view.canRedo} onClick={() => app.redo()}>
-          {Icons.redo}
+        <button className={`tb${view.toolKind === 'eraser' ? ' active' : ''}`} title="Eraser" aria-label="Eraser" disabled={!has} onClick={() => app.setEraser()}>
+          {Icons.eraser}
         </button>
       </div>
       {penMenu && (

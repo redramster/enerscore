@@ -13,7 +13,16 @@ export const DEFAULT_BARS = 4;
 export type Arrangement = 'single' | 'piano';
 /** points: x0, y0, x1, y1, ... */
 export type Stroke = { width: number; points: number[] };
-export type Page = { strokes: Stroke[] };
+/** The time signatures that a line can start with. */
+export const TIME_SIGNATURES = ['2/4', '3/4', '4/4', '5/4', '6/8', '12/8', '2/2'] as const;
+export const MAX_VOLTA = 3;
+
+/** A bar of a line: a start repeat at its left, an end repeat at its right, and a volta (1st, 2nd ending) over it. */
+export type BarOptions = { repeatStart?: boolean; repeatEnd?: boolean; volta?: number };
+/** Options of one line (system) of a page. A missing option uses the score setting or none. */
+export type LineOptions = { bars?: number; time?: string; bar?: BarOptions[] };
+/** lines[i] holds the options of line i of the page. */
+export type Page = { strokes: Stroke[]; lines?: (LineOptions | null)[] };
 export type Score = {
   version: 1;
   name: string;
@@ -34,7 +43,11 @@ export function serializeScore(score: Score): string {
     name: score.name,
     arrangement: score.arrangement,
     barsPerLine: score.barsPerLine,
-    pages: score.pages.map(p => ({ strokes: p.strokes.map(s => ({ width: s.width, points: s.points.map(round) })) })),
+    pages: score.pages.map(p => {
+      const lines = cleanLines(p.lines);
+      const strokes = p.strokes.map(s => ({ width: s.width, points: s.points.map(round) }));
+      return lines ? { strokes, lines } : { strokes };
+    }),
   });
 }
 
@@ -62,14 +75,55 @@ export function parseScore(text: string): Score {
     name: data.name,
     arrangement: data.arrangement === 'piano' ? 'piano' : 'single',
     barsPerLine: clamp(Number.isFinite(bars) ? bars : DEFAULT_BARS, MIN_BARS, MAX_BARS),
-    pages: data.pages.map((p: any): Page => ({
-      strokes: (p && Array.isArray(p.strokes) ? p.strokes : [])
+    pages: data.pages.map((p: any): Page => {
+      const strokes = (p && Array.isArray(p.strokes) ? p.strokes : [])
         .filter((s: any) => s && isValidPoints(s.points))
-        .map((s: any): Stroke => ({ width: Number(s.width) > 0 ? Number(s.width) : DEFAULT_PEN_WIDTH, points: s.points.slice() })),
-    })),
+        .map((s: any): Stroke => ({ width: Number(s.width) > 0 ? Number(s.width) : DEFAULT_PEN_WIDTH, points: s.points.slice() }));
+      const lines = cleanLines(p && Array.isArray(p.lines) ? p.lines.map(readLine) : undefined);
+      return lines ? { strokes, lines } : { strokes };
+    }),
   };
 }
 
 export function fileName(score: Score, extension = 'score.json'): string {
   return `${score.name.replace(/[\\/:*?"<>|]+/g, '_').trim()}.${extension}`;
+}
+
+/** Checks one line's options from a file. Anything unknown is left out. */
+function readLine(l: any): LineOptions | null {
+  if (!l || typeof l !== 'object') return null;
+  const out: LineOptions = {};
+  const bars = Math.round(Number(l.bars));
+  if (Number.isFinite(bars) && bars >= MIN_BARS && bars <= MAX_BARS) out.bars = bars;
+  if ((TIME_SIGNATURES as readonly string[]).includes(l.time)) out.time = l.time;
+  if (Array.isArray(l.bar)) {
+    out.bar = l.bar.map((b: any): BarOptions => {
+      const o: BarOptions = {};
+      if (b?.repeatStart === true) o.repeatStart = true;
+      if (b?.repeatEnd === true) o.repeatEnd = true;
+      const v = Math.round(Number(b?.volta));
+      if (Number.isFinite(v) && v >= 1 && v <= MAX_VOLTA) o.volta = v;
+      return o;
+    });
+  }
+  return out;
+}
+
+/** Leaves out empty options, so a score without line options stays as it was. */
+export function cleanLine(l: LineOptions | null | undefined): LineOptions | null {
+  if (!l) return null;
+  const out: LineOptions = {};
+  if (l.bars !== undefined) out.bars = l.bars;
+  if (l.time) out.time = l.time;
+  const bar = (l.bar ?? []).map(b => ({ ...(b.repeatStart ? { repeatStart: true } : {}), ...(b.repeatEnd ? { repeatEnd: true } : {}), ...(b.volta ? { volta: b.volta } : {}) }));
+  while (bar.length && Object.keys(bar[bar.length - 1]).length === 0) bar.pop();
+  if (bar.length) out.bar = bar;
+  return Object.keys(out).length ? out : null;
+}
+
+function cleanLines(lines: (LineOptions | null)[] | undefined): (LineOptions | null)[] | undefined {
+  if (!lines) return undefined;
+  const out = lines.map(cleanLine);
+  while (out.length && out[out.length - 1] === null) out.pop();
+  return out.length ? out : undefined;
 }

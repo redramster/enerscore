@@ -1,4 +1,4 @@
-import type { Page, Score, Stroke } from './model';
+import type { LineOptions, Page, Score, Stroke } from './model';
 
 /**
  * An erase command keeps the stroke list of the page before and after the eraser drag.
@@ -13,7 +13,16 @@ export type Command =
   | { type: 'change'; page: number; before: Stroke[]; after: Stroke[] }
   | { type: 'addPage' }
   | { type: 'removePage'; page: number; removed: Page }
+  /** The options of one line of a page: bars, time signature, repeats, voltas. */
+  | { type: 'lineOptions'; page: number; line: number; before: LineOptions | null; after: LineOptions | null }
   | { type: 'rename'; before: string; after: string };
+
+function setLine(page: Page, line: number, options: LineOptions | null): void {
+  const lines = (page.lines ?? []).slice();
+  while (lines.length <= line) lines.push(null);
+  lines[line] = options;
+  page.lines = lines;
+}
 
 function apply(score: Score, c: Command): void {
   if (c.type === 'addStroke') score.pages[c.page].strokes.push(c.stroke);
@@ -21,6 +30,7 @@ function apply(score: Score, c: Command): void {
   else if (c.type === 'erase' || c.type === 'change') score.pages[c.page].strokes = c.after.slice();
   else if (c.type === 'rename') score.name = c.after;
   else if (c.type === 'removePage') score.pages.splice(c.page, 1);
+  else if (c.type === 'lineOptions') setLine(score.pages[c.page], c.line, c.after);
   else score.pages.push({ strokes: [] });
 }
 
@@ -41,6 +51,8 @@ function revert(score: Score, c: Command): void {
     score.name = c.before;
   } else if (c.type === 'removePage') {
     score.pages.splice(c.page, 0, c.removed);
+  } else if (c.type === 'lineOptions') {
+    setLine(score.pages[c.page], c.line, c.before);
   } else {
     score.pages.pop();
   }

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import type { RowAction } from '../app/controller';
 import { ACCIDENTALS, MENU_SUFFIXES, type Accidental } from '../chords';
 import type { Entry } from '../library';
-import { DEFAULT_BARS, MAX_BARS, MIN_BARS, type Arrangement } from '../model';
+import { DEFAULT_BARS, MAX_BARS, MAX_VOLTA, MIN_BARS, TIME_SIGNATURES, type Arrangement, type BarOptions, type LineOptions } from '../model';
 import type { Paper } from '../pdf';
 import { clamp } from '../util';
 
@@ -238,6 +238,87 @@ export function ChordVariationsDialog({
           ))}
         </div>
         <div className="choices">
+          <button type="button" className="btn link" onClick={onCancel}>Cancel</button>
+        </div>
+      </div>
+    </Overlay>
+  );
+}
+
+/** Options of one line: its number of bars, a time signature, and per bar the repeats and the volta. */
+export function LineOptionsDialog({
+  line,
+  options,
+  defaultBars,
+  onSave,
+  onCancel,
+}: {
+  line: number;
+  options: LineOptions;
+  defaultBars: number;
+  onSave(o: LineOptions): void;
+  onCancel(): void;
+}) {
+  const [bars, setBars] = useState(options.bars ?? defaultBars);
+  const [time, setTime] = useState(options.time ?? '');
+  const [perBar, setPerBar] = useState<BarOptions[]>(options.bar ?? []);
+  const bar = (i: number) => perBar[i] ?? {};
+  // From the latest state, so two quick taps both count.
+  const setBar = (i: number, change: BarOptions) =>
+    setPerBar(prev => {
+      const next = prev.slice();
+      while (next.length <= i) next.push({});
+      next[i] = { ...next[i], ...change };
+      return next;
+    });
+  const save = () => onSave({ bars, time: time || undefined, bar: perBar.slice(0, bars) });
+  return (
+    <Overlay onClose={onCancel}>
+      <div className="card lineCard">
+        <h2>Line {line + 1}</h2>
+        <div className="field">
+          <span className="label">Bars in this line</span>
+          <div className="stepper">
+            <button type="button" aria-label="Fewer bars" disabled={bars <= MIN_BARS} onClick={() => setBars(clamp(bars - 1, MIN_BARS, MAX_BARS))}>−</button>
+            <span aria-live="polite">{bars}</span>
+            <button type="button" aria-label="More bars" disabled={bars >= MAX_BARS} onClick={() => setBars(clamp(bars + 1, MIN_BARS, MAX_BARS))}>+</button>
+          </div>
+        </div>
+        <div className="field">
+          <span className="label">Time signature</span>
+          <div className="timeChoices" role="radiogroup" aria-label="Time signature">
+            {['', ...TIME_SIGNATURES].map(t => (
+              <button key={t || 'none'} type="button" role="radio" aria-checked={t === time} className={t === time ? 'on' : undefined} onClick={() => setTime(t)}>
+                {t || 'None'}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="field">
+          <span className="label">Repeats and endings</span>
+          <div className="barRows">
+            {Array.from({ length: bars }, (_, i) => (
+              <div className="barRow" key={i}>
+                <span className="barName">Bar {i + 1}</span>
+                <button type="button" aria-pressed={!!bar(i).repeatStart} className={bar(i).repeatStart ? 'on' : undefined} title="Start repeat" aria-label={`Bar ${i + 1} start repeat`} onClick={() => setBar(i, { repeatStart: !bar(i).repeatStart })}>
+                  ‖:
+                </button>
+                <button type="button" aria-pressed={!!bar(i).repeatEnd} className={bar(i).repeatEnd ? 'on' : undefined} title="End repeat" aria-label={`Bar ${i + 1} end repeat`} onClick={() => setBar(i, { repeatEnd: !bar(i).repeatEnd })}>
+                  :‖
+                </button>
+                <span className="voltas" role="radiogroup" aria-label={`Bar ${i + 1} ending`}>
+                  {[0, ...Array.from({ length: MAX_VOLTA }, (_, v) => v + 1)].map(v => (
+                    <button key={v} type="button" role="radio" aria-checked={(bar(i).volta ?? 0) === v} className={(bar(i).volta ?? 0) === v ? 'on' : undefined} onClick={() => setBar(i, { volta: v || undefined })}>
+                      {v ? `${v}.` : '—'}
+                    </button>
+                  ))}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className="choices">
+          <button type="button" className="btn primary" onClick={save}>Save</button>
           <button type="button" className="btn link" onClick={onCancel}>Cancel</button>
         </div>
       </div>

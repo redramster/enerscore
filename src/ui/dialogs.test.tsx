@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ChordVariationsDialog, NewScoreDialog, RemovePageDialog, RenameDialog } from './dialogs';
+import { ChordVariationsDialog, LineOptionsDialog, NewScoreDialog, RemovePageDialog, RenameDialog } from './dialogs';
 
 afterEach(cleanup);
 
@@ -76,5 +76,31 @@ describe('ChordVariationsDialog flat and sharp', () => {
     expect(screen.getByRole('button', { name: 'B♭m7' })).toBeTruthy();
     fireEvent.click(radios[2]);
     expect(onAccidental).toHaveBeenCalledWith('♯');
+  });
+});
+
+describe('LineOptionsDialog', () => {
+  it('saves the bars, the time signature, and the repeats and endings of each bar', () => {
+    const onSave = vi.fn();
+    render(<LineOptionsDialog line={1} options={{}} defaultBars={4} onSave={onSave} onCancel={() => {}} />);
+    expect(screen.getByRole('heading').textContent).toBe('Line 2');
+    fireEvent.click(screen.getByRole('button', { name: 'Fewer bars' }));
+    fireEvent.click(screen.getByRole('radio', { name: '3/4' }));
+    // Two taps in one go: both must count.
+    act(() => {
+      screen.getByRole('button', { name: 'Bar 1 start repeat' }).click();
+      screen.getByRole('button', { name: 'Bar 3 end repeat' }).click();
+    });
+    fireEvent.click(screen.getAllByRole('radio', { name: '1.' })[2]);
+    expect(screen.queryByText('Bar 4')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onSave).toHaveBeenCalledWith({ bars: 3, time: '3/4', bar: [{ repeatStart: true }, {}, { repeatEnd: true, volta: 1 }] });
+  });
+
+  it('starts from the line\'s options', () => {
+    render(<LineOptionsDialog line={0} options={{ bars: 2, time: '6/8', bar: [{}, { volta: 2 }] }} defaultBars={4} onSave={() => {}} onCancel={() => {}} />);
+    expect(screen.getByRole('radio', { name: '6/8' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getAllByText(/^Bar \d$/)).toHaveLength(2);
+    expect(screen.getAllByRole('radio', { name: '2.' })[1].getAttribute('aria-checked')).toBe('true');
   });
 });

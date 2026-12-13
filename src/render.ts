@@ -1,5 +1,6 @@
 import { CLEF_PATHS } from './clefs';
-import { layout, STAVE_SPACE, type ClefType, type TextLayout } from './layout';
+import { textStrokes, textWidth } from './glyphs';
+import { layout, STAVE_SPACE, TIME_WIDTH, type ClefType, type SystemLayout, type TextLayout } from './layout';
 import type { Score, Stroke } from './model';
 
 export const STAFF_COLOR = '#222';
@@ -103,18 +104,109 @@ export function drawStaffLayer(ctx: DrawContext, score: Score, pageIndex: number
     ctx.stroke();
 
     // Bar lines run through the whole system, so the two piano staves share them.
-    // They extend by half a stave line, so the corners are closed.
+    // They extend by half a stave line, so the corners are closed. A repeat takes the
+    // place of the plain bar line at its side.
     ctx.lineWidth = 0.28;
     ctx.beginPath();
-    const xs = sys.piano ? [sys.x0, ...sys.barXs] : sys.barXs;
+    const xs = sys.piano ? [sys.x0] : [];
+    sys.bars.forEach((bar, k) => {
+      const next = sys.bars[k + 1];
+      if (!bar.repeatEnd && !next?.repeatStart) xs.push(bar.x1);
+    });
     for (const x of xs) {
       ctx.moveTo(x, sys.top - 0.09);
       ctx.lineTo(x, sys.bottom + 0.09);
     }
     ctx.stroke();
+    sys.bars.forEach(bar => {
+      if (bar.repeatStart) drawRepeat(ctx, sys, bar.x0, 1);
+      if (bar.repeatEnd) drawRepeat(ctx, sys, bar.x1, -1);
+    });
 
     if (sys.piano) drawBrace(ctx, sys.x0 - 0.9, sys.top, sys.bottom);
     for (const st of sys.staves) drawClef(ctx, st.clef, sys.x0 + 1.6, st.top);
+    if (sys.time) drawTime(ctx, sys, sys.time);
+    drawVoltas(ctx, sys);
+  }
+}
+
+/**
+ * A repeat bar line at x: a thick line, a thin line and two dots in each stave.
+ * side 1 opens a repeat (the dots on the right), -1 closes one (the dots on the left).
+ */
+function drawRepeat(ctx: DrawContext, sys: SystemLayout, x: number, side: 1 | -1): void {
+  ctx.strokeStyle = STAFF_COLOR;
+  ctx.fillStyle = STAFF_COLOR;
+  ctx.lineCap = 'butt';
+  const line = (lx: number, width: number) => {
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(lx, sys.top - 0.09);
+    ctx.lineTo(lx, sys.bottom + 0.09);
+    ctx.stroke();
+  };
+  line(x + side * 0.3, 0.6);
+  line(x + side * 1.1, 0.28);
+  for (const st of sys.staves) {
+    for (const space of [1.5, 2.5]) {
+      ctx.beginPath();
+      ctx.arc(x + side * 1.9, st.top + space * STAVE_SPACE, 0.32, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+/** Strokes from the chord font, in the staff colour. */
+function drawText(ctx: DrawContext, strokes: Stroke[]): void {
+  ctx.strokeStyle = STAFF_COLOR;
+  ctx.fillStyle = STAFF_COLOR;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const s of strokes) drawStroke(ctx, s);
+}
+
+/** The time signature after the clef: the top number fills the upper half of the stave, the bottom number the lower half. */
+function drawTime(ctx: DrawContext, sys: SystemLayout, time: string): void {
+  const [top, bottom] = time.split('/');
+  const size = 1.85 * STAVE_SPACE;
+  const cx = sys.firstBarX - TIME_WIDTH / 2;
+  for (const st of sys.staves) {
+    for (const [num, baseline] of [[top, st.top + 2 * STAVE_SPACE], [bottom, st.top + 4 * STAVE_SPACE]] as const) {
+      drawText(ctx, textStrokes(num, cx - (textWidth(num) * size) / 2, baseline - 0.1, size, 0.75));
+    }
+  }
+}
+
+/**
+ * Volta brackets over the top stave: one bracket over each run of bars with the same
+ * number, with the number at its start. The last ending is open on the right.
+ */
+function drawVoltas(ctx: DrawContext, sys: SystemLayout): void {
+  const y = sys.top - 5;
+  let k = 0;
+  while (k < sys.bars.length) {
+    const n = sys.bars[k].volta;
+    if (n === null) {
+      k++;
+      continue;
+    }
+    let end = k;
+    while (end + 1 < sys.bars.length && sys.bars[end + 1].volta === n) end++;
+    const x0 = sys.bars[k].x0 + 0.6;
+    const x1 = sys.bars[end].x1 - 0.6;
+    const closed = end + 1 < sys.bars.length && sys.bars[end + 1].volta !== null;
+    ctx.strokeStyle = STAFF_COLOR;
+    ctx.lineWidth = 0.22;
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'miter';
+    ctx.beginPath();
+    ctx.moveTo(x0, y + 3.2);
+    ctx.lineTo(x0, y);
+    ctx.lineTo(x1, y);
+    if (closed) ctx.lineTo(x1, y + 3.2);
+    ctx.stroke();
+    drawText(ctx, textStrokes(`${n}.`, x0 + 0.9, y + 3, 2.6, 0.32));
+    k = end + 1;
   }
 }
 

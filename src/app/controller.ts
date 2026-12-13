@@ -3,8 +3,8 @@ import type { Account, AuthState, GoogleAuth } from '../google/auth';
 import { loadGoogle } from '../google/gis';
 import { History, pageToShow, type Command } from '../history';
 import { addScore, deleteScore, duplicateScore, listScores, loadScore, markExported, renameScore, saveScore, type Entry } from '../library';
-import { ledgerLines, snapToStave } from '../layout';
-import { createScore, fileName, PEN_WIDTHS, serializeScore, type Arrangement, type Score } from '../model';
+import { layout, ledgerLines, snapToStave } from '../layout';
+import { cleanLine, createScore, fileName, PEN_WIDTHS, serializeScore, type Arrangement, type LineOptions, type Score } from '../model';
 import { changeNote, findNoteAt, kindForTaps, noteStrokes } from '../notes';
 import { arcFor, findArcAt, toggleTriplet } from '../arcs';
 import { beamFor, changeBeams, findBeamAt } from '../beams';
@@ -36,7 +36,8 @@ export type Dialog =
   | { kind: 'pdf'; score: Score }
   | { kind: 'qr' }
   | { kind: 'removePage' }
-  | { kind: 'chordVariations'; page: number; chord: PlacedChord };
+  | { kind: 'chordVariations'; page: number; chord: PlacedChord }
+  | { kind: 'lineOptions'; page: number; line: number; options: LineOptions; defaultBars: number };
 
 /** The chords tool draws letters that become chord names. */
 export type ToolKind = 'pen' | 'eraser' | 'chord';
@@ -54,6 +55,8 @@ export type AppView = {
   scoreName: string | null;
   pageIndex: number;
   pageCount: number;
+  /** Where the options button of each line of the page goes, in page units (mm). */
+  lineButtons: { line: number; x: number; y: number }[];
   toolKind: ToolKind;
   penIndex: number;
   canUndo: boolean;
@@ -138,6 +141,7 @@ export class AppController {
       scoreName: s?.name ?? null,
       pageIndex: this.pageIndex,
       pageCount: s?.pages.length ?? 0,
+      lineButtons: s ? layout(s, this.pageIndex).systems.map((sys, line) => ({ line, x: sys.x0 - 7, y: (sys.top + sys.bottom) / 2 })) : [],
       toolKind: this.toolKind,
       penIndex: this.penIndex,
       canUndo: this.history.canUndo,
@@ -196,7 +200,14 @@ export class AppController {
       },
     });
     // Without this, iPad Safari scrolls or zooms the page under the pen.
-    document.getElementById('stage')!.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+    // A button on the page keeps its tap, so iPad Safari still sends it a click.
+    document.getElementById('stage')!.addEventListener(
+      'touchstart',
+      e => {
+        if (!(e.target instanceof Element && e.target.closest('[data-no-ink]'))) e.preventDefault();
+      },
+      { passive: false },
+    );
     this.updateIfReady = watchForUpdates(() => this.screen === 'library' && this.dialog === null);
     // The browser lets a page open a window only during a tap, so Google's script must be there before the tap.
     void loadGoogle().catch(() => {});
@@ -375,6 +386,31 @@ export class AppController {
     const changed = placedChords(after).find(c => c.start === chord.start);
     this.dialog = changed ? { ...d, chord: changed } : null;
     this.stage?.redrawInk();
+    this.changed();
+  }
+
+  // ---------------------------------------------------------------- line options
+
+  openLineOptions(line: number): void {
+    const s = this.score;
+    if (!s) return;
+    this.readLetterNow();
+    const options = s.pages[this.pageIndex].lines?.[line] ?? {};
+    this.openDialog({ kind: 'lineOptions', page: this.pageIndex, line, options, defaultBars: s.barsPerLine });
+  }
+
+  /** The line options menu's Save. One undo step. */
+  saveLineOptions(options: LineOptions): void {
+    const d = this.dialog;
+    const s = this.score;
+    this.closeDialog();
+    if (!s || d?.kind !== 'lineOptions') return;
+    const before = cleanLine(s.pages[d.page].lines?.[d.line]);
+    const after = cleanLine({ ...options, bars: options.bars === s.barsPerLine ? undefined : options.bars });
+    if (JSON.stringify(before) === JSON.stringify(after)) return;
+    this.history.exec(s, { type: 'lineOptions', page: d.page, line: d.line, before, after });
+    // The staves layer changes, so the whole page draws again.
+    this.stage?.redraw();
     this.changed();
   }
 

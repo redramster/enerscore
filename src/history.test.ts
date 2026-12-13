@@ -230,3 +230,17 @@ describe('replaceLastMany', () => {
     expect(score.pages[0].strokes).toHaveLength(2);
   });
 });
+
+describe('lineOptions', () => {
+  it('sets the options of one line, and undo puts the old ones back', () => {
+    const score = createScore('x');
+    const h = new History();
+    h.exec(score, { type: 'lineOptions', page: 0, line: 2, before: null, after: { bars: 3 } });
+    expect(score.pages[0].lines).toEqual([null, null, { bars: 3 }]);
+    h.undo(score);
+    expect(score.pages[0].lines?.[2]).toBeNull();
+    h.redo(score);
+    expect(score.pages[0].lines?.[2]).toEqual({ bars: 3 });
+    expect(pageToShow({ type: 'lineOptions', page: 0, line: 2, before: null, after: null }, score, 0)).toBe(0);
+  });
+});

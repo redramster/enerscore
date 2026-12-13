@@ -7,6 +7,7 @@ export const STAVE_HEIGHT = 4 * STAVE_SPACE;
 
 export type ClefType = 'G' | 'F';
 export type StaveLayout = { top: number; clef: ClefType };
+export type BarLayout = { x0: number; x1: number; repeatStart: boolean; repeatEnd: boolean; volta: number | null };
 export type SystemLayout = {
   x0: number;
   x1: number;
@@ -15,6 +16,11 @@ export type SystemLayout = {
   staves: StaveLayout[];
   /** x of each bar line. The last one is at x1. */
   barXs: number[];
+  /** Where the first bar starts: after the clef and the time signature. */
+  firstBarX: number;
+  bars: BarLayout[];
+  /** The time signature at the start of the line, for example "3/4", or null. */
+  time: string | null;
   piano: boolean;
 };
 export type TextLayout = { text: string; x: number; y: number; size: number; maxWidth: number; bold: boolean };
@@ -22,6 +28,8 @@ export type PageLayout = { title: TextLayout | null; systems: SystemLayout[]; pa
 
 /** Width that the clef takes at the start of a line. The first bar is wider by this much. */
 const CLEF_WIDTH = 11;
+/** Width of a time signature after the clef. */
+export const TIME_WIDTH = 6;
 
 /**
  * Where the staves, bar lines, clefs and texts of one page go. The score file does not
@@ -40,17 +48,25 @@ export function layout(score: Score, pageIndex: number): PageLayout {
   // Spread the systems over the page, but not so far that they look lost.
   const pitch = count > 1 ? Math.min((available - systemHeight) / (count - 1), minPitch * 1.2) : 0;
 
-  const barWidth = (x1 - x0 - CLEF_WIDTH) / score.barsPerLine;
-  const barXs: number[] = [];
-  for (let i = 1; i <= score.barsPerLine; i++) barXs.push(x0 + CLEF_WIDTH + barWidth * i);
-
   const systems: SystemLayout[] = [];
   for (let i = 0; i < count; i++) {
     const t = top + i * pitch;
     const staves: StaveLayout[] = piano
       ? [{ top: t, clef: 'G' }, { top: t + systemHeight - STAVE_HEIGHT, clef: 'F' }]
       : [{ top: t, clef: 'G' }];
-    systems.push({ x0, x1, top: t, bottom: t + systemHeight, staves, barXs, piano });
+    const options = score.pages[pageIndex]?.lines?.[i] ?? {};
+    const barCount = options.bars ?? score.barsPerLine;
+    const time = options.time ?? null;
+    const firstBarX = x0 + CLEF_WIDTH + (time ? TIME_WIDTH : 0);
+    const barWidth = (x1 - firstBarX) / barCount;
+    const barXs: number[] = [];
+    const bars: BarLayout[] = [];
+    for (let b = 0; b < barCount; b++) {
+      const o = options.bar?.[b] ?? {};
+      bars.push({ x0: firstBarX + barWidth * b, x1: firstBarX + barWidth * (b + 1), repeatStart: !!o.repeatStart, repeatEnd: !!o.repeatEnd, volta: o.volta ?? null });
+      barXs.push(firstBarX + barWidth * (b + 1));
+    }
+    systems.push({ x0, x1, top: t, bottom: t + systemHeight, staves, barXs, firstBarX, bars, time, piano });
   }
 
   return {

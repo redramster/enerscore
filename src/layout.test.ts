@@ -151,3 +151,32 @@ describe('ledgerLines', () => {
     expect(ys(80, 10)).toEqual([]);
   });
 });
+
+describe('line options in the layout', () => {
+  it('gives a line its own number of bars, and leaves the other lines alone', () => {
+    const s = createScore('A');
+    s.pages[0].lines = [null, { bars: 2 }];
+    const [first, second, third] = layout(s, 0).systems;
+    expect(first.bars).toHaveLength(4);
+    expect(second.bars).toHaveLength(2);
+    expect(second.barXs[1]).toBeCloseTo(second.x1, 5);
+    expect(third.bars).toHaveLength(4);
+  });
+
+  it('makes room for a time signature after the clef', () => {
+    const s = createScore('A');
+    s.pages[0].lines = [{ time: '3/4' }];
+    const [withTime, without] = layout(s, 0).systems;
+    expect(withTime.time).toBe('3/4');
+    expect(without.time).toBeNull();
+    expect(withTime.firstBarX).toBeGreaterThan(without.firstBarX);
+    expect(withTime.bars[0].x0).toBe(withTime.firstBarX);
+  });
+
+  it('marks repeats and voltas on their bars', () => {
+    const s = createScore('A');
+    s.pages[0].lines = [{ bar: [{ repeatStart: true }, {}, { volta: 1, repeatEnd: true }, { volta: 2 }] }];
+    const bars = layout(s, 0).systems[0].bars;
+    expect(bars.map(b => [b.repeatStart, b.repeatEnd, b.volta])).toEqual([[true, false, null], [false, false, null], [false, true, 1], [false, false, 2]]);
+  });
+});
