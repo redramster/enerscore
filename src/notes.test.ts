@@ -77,11 +77,18 @@ describe('noteStrokes', () => {
     expect(dot.points[1]).toBe(Y);
     expect(dot.width).toBeLessThan(STAVE_SPACE / 2);
   });
+
+  it('adds the same dot to an empty head for a dotted empty note', () => {
+    const [head, dot, ...rest] = noteStrokes('dottedEmpty', X, Y);
+    expect(rest).toEqual([]);
+    expect(head).toEqual(noteStrokes('empty', X, Y)[0]);
+    expect(dot).toEqual(noteStrokes('dotted', X, Y)[1]);
+  });
 });
 
 describe('kindForTaps', () => {
-  it('goes filled, dotted, empty, and stays empty', () => {
-    expect([1, 2, 3, 4].map(kindForTaps)).toEqual(['filled', 'dotted', 'empty', 'empty']);
+  it('goes filled, dotted, empty, dotted empty, and stays dotted empty', () => {
+    expect([1, 2, 3, 4, 5].map(kindForTaps)).toEqual(['filled', 'dotted', 'empty', 'dottedEmpty', 'dottedEmpty']);
   });
 });
 

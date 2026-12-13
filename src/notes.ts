@@ -1,6 +1,6 @@
 /**
- * Note heads that a tap with the pen places. A quick second tap on the same head makes
- * it a dotted note, a third tap makes it an empty head. The heads are ordinary strokes,
+ * Note heads that a tap with the pen places. Quick repeat taps on the same head change it:
+ * the second tap adds a dot, the third makes an empty head, the fourth adds a dot to it. The heads are ordinary strokes,
  * so the eraser, undo, the file format and the PDF handle them with no special case.
  * Sizes are page units (mm).
  */
@@ -8,7 +8,7 @@ import { STAVE_SPACE } from './layout';
 import type { Stroke } from './model';
 import type { Tap } from './tap';
 
-export type NoteKind = 'filled' | 'dotted' | 'empty';
+export type NoteKind = 'filled' | 'dotted' | 'empty' | 'dottedEmpty';
 
 /** Half the width and half the height of a head. The head fits between two stave lines. */
 const HEAD_RX = 0.62 * STAVE_SPACE;
@@ -45,15 +45,16 @@ function head(x: number, y: number, width: number): Stroke {
 }
 
 export function noteStrokes(kind: NoteKind, x: number, y: number): Stroke[] {
-  if (kind === 'empty') return [head(x, y, EMPTY_WIDTH)];
-  const filled = head(x, y, FILLED_WIDTH);
-  if (kind === 'filled') return [filled];
-  return [filled, { width: DOT_WIDTH, points: [x + DOT_OFFSET, y] }];
+  const empty = kind === 'empty' || kind === 'dottedEmpty';
+  const strokes = [head(x, y, empty ? EMPTY_WIDTH : FILLED_WIDTH)];
+  if (kind === 'dotted' || kind === 'dottedEmpty') strokes.push({ width: DOT_WIDTH, points: [x + DOT_OFFSET, y] });
+  return strokes;
 }
 
 /** The kind of note after a number of quick taps on the same spot. */
 export function kindForTaps(taps: number): NoteKind {
-  return taps <= 1 ? 'filled' : taps === 2 ? 'dotted' : 'empty';
+  const kinds: NoteKind[] = ['filled', 'dotted', 'empty', 'dottedEmpty'];
+  return kinds[Math.min(Math.max(taps, 1), kinds.length) - 1];
 }
 
 /** True when a tap repeats the previous tap on the same note head. */

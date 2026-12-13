@@ -214,7 +214,7 @@ export class AppController {
     }
   }
 
-  /** One tap places a filled head, a second a dotted note, a third an empty head. */
+  /** One tap places a filled head; quick repeat taps make it dotted, empty, then dotted empty. */
   private noteTapped(x: number, y: number, repeat: boolean): void {
     const s = this.score;
     if (!s) return;
