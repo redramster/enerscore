@@ -251,3 +251,4 @@ input.invalid { border-color: #c0392b; }
 .barRow { display: grid; grid-template-columns: 56px 44px 44px 1fr; gap: 6px; align-items: center; }
 .barName { font-size: 13px; color: var(--muted); }
 .voltas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.keyName { min-width: 64px !important; }

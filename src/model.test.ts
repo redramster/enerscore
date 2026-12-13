@@ -64,7 +64,7 @@ describe('fileName', () => {
 describe('line options in the file', () => {
   it('keeps the options of each line through a save and load', () => {
     const s = createScore('A');
-    s.pages[0].lines = [null, { bars: 3, time: '3/4', bar: [{ repeatStart: true }, {}, { repeatEnd: true, volta: 1 }] }];
+    s.pages[0].lines = [null, { bars: 3, time: '3/4', key: -2, bar: [{ repeatStart: true }, {}, { repeatEnd: true, volta: 1 }] }];
     expect(parseScore(serializeScore(s)).pages[0].lines).toEqual(s.pages[0].lines);
   });
 

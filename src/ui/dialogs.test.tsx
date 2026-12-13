@@ -94,7 +94,7 @@ describe('LineOptionsDialog', () => {
     fireEvent.click(screen.getAllByRole('radio', { name: '1.' })[2]);
     expect(screen.queryByText('Bar 4')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(onSave).toHaveBeenCalledWith({ bars: 3, time: '3/4', bar: [{ repeatStart: true }, {}, { repeatEnd: true, volta: 1 }] });
+    expect(onSave).toHaveBeenCalledWith({ bars: 3, time: '3/4', key: undefined, bar: [{ repeatStart: true }, {}, { repeatEnd: true, volta: 1 }] });
   });
 
   it('starts from the line\'s options', () => {
@@ -102,5 +102,18 @@ describe('LineOptionsDialog', () => {
     expect(screen.getByRole('radio', { name: '6/8' }).getAttribute('aria-checked')).toBe('true');
     expect(screen.getAllByText(/^Bar \d$/)).toHaveLength(2);
     expect(screen.getAllByRole('radio', { name: '2.' })[1].getAttribute('aria-checked')).toBe('true');
+  });
+});
+
+describe('LineOptionsDialog key signature', () => {
+  it('keeps the key of the line, and steps through flats and sharps', () => {
+    const onSave = vi.fn();
+    render(<LineOptionsDialog line={0} options={{ key: -1 }} defaultBars={4} onSave={onSave} onCancel={() => {}} />);
+    expect(screen.getByText('1 ♭')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'More sharps' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More sharps' }));
+    expect(screen.getByText('1 ♯')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(onSave.mock.calls[0][0]).toMatchObject({ key: 1 });
   });
 });

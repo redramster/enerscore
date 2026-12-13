@@ -1,6 +1,7 @@
 import { CLEF_PATHS } from './clefs';
 import { textStrokes, textWidth } from './glyphs';
-import { layout, STAVE_SPACE, TIME_WIDTH, type ClefType, type SystemLayout, type TextLayout } from './layout';
+import { KEY_OFFSET, KEY_STEP, layout, STAVE_SPACE, TIME_WIDTH, type ClefType, type SystemLayout, type TextLayout } from './layout';
+import { signStrokes } from './signs';
 import type { Score, Stroke } from './model';
 
 export const STAFF_COLOR = '#222';
@@ -125,6 +126,7 @@ export function drawStaffLayer(ctx: DrawContext, score: Score, pageIndex: number
 
     if (sys.piano) drawBrace(ctx, sys.x0 - 0.9, sys.top, sys.bottom);
     for (const st of sys.staves) drawClef(ctx, st.clef, sys.x0 + 1.6, st.top);
+    if (sys.key) drawKey(ctx, sys, sys.key);
     if (sys.time) drawTime(ctx, sys, sys.time);
     drawVoltas(ctx, sys);
   }
@@ -163,6 +165,26 @@ function drawText(ctx: DrawContext, strokes: Stroke[]): void {
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   for (const s of strokes) drawStroke(ctx, s);
+}
+
+/**
+ * Where the sharps and flats of a key signature go, as steps above the bottom line of a
+ * treble stave, in the printed order. A bass stave has them two steps lower.
+ */
+const SHARP_STEPS = [8, 5, 9, 6, 3, 7, 4];
+const FLAT_STEPS = [4, 7, 3, 6, 2, 5, 1];
+
+function drawKey(ctx: DrawContext, sys: SystemLayout, key: number): void {
+  const steps = key > 0 ? SHARP_STEPS : FLAT_STEPS;
+  for (const st of sys.staves) {
+    const shift = st.clef === 'F' ? -2 : 0;
+    for (let i = 0; i < Math.abs(key); i++) {
+      const y = st.top + 4 * STAVE_SPACE - ((steps[i] + shift) * STAVE_SPACE) / 2;
+      // A sharp is placed by its center, a flat by its stem.
+      const x = sys.x0 + KEY_OFFSET + i * KEY_STEP + (key > 0 ? 1.1 : 0.4);
+      drawText(ctx, signStrokes(key > 0 ? 'sharp' : 'flat', x, y));
+    }
+  }
 }
 
 /** The time signature after the clef: the top number fills the upper half of the stave, the bottom number the lower half. */

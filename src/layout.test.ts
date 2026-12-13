@@ -180,3 +180,15 @@ describe('line options in the layout', () => {
     expect(bars.map(b => [b.repeatStart, b.repeatEnd, b.volta])).toEqual([[true, false, null], [false, false, null], [false, true, 1], [false, false, 2]]);
   });
 });
+
+describe('key signature in the layout', () => {
+  it('makes room for the sharps or flats after the clef, before the time signature', () => {
+    const s = createScore('A');
+    s.pages[0].lines = [{ key: 3, time: '4/4' }, { key: -2 }];
+    const [three, two, none] = layout(s, 0).systems;
+    expect(three.key).toBe(3);
+    expect(none.key).toBe(0);
+    expect(two.firstBarX).toBeGreaterThan(none.firstBarX);
+    expect(three.firstBarX - none.firstBarX).toBeGreaterThan(two.firstBarX - none.firstBarX);
+  });
+});

@@ -19,8 +19,11 @@ export const MAX_VOLTA = 3;
 
 /** A bar of a line: a start repeat at its left, an end repeat at its right, and a volta (1st, 2nd ending) over it. */
 export type BarOptions = { repeatStart?: boolean; repeatEnd?: boolean; volta?: number };
-/** Options of one line (system) of a page. A missing option uses the score setting or none. */
-export type LineOptions = { bars?: number; time?: string; bar?: BarOptions[] };
+/**
+ * Options of one line (system) of a page. A missing option uses the score setting or none.
+ * key: the key signature as a count of sharps (1 to 7) or flats (-1 to -7).
+ */
+export type LineOptions = { bars?: number; time?: string; key?: number; bar?: BarOptions[] };
 /** lines[i] holds the options of line i of the page. */
 export type Page = { strokes: Stroke[]; lines?: (LineOptions | null)[] };
 export type Score = {
@@ -96,6 +99,8 @@ function readLine(l: any): LineOptions | null {
   const bars = Math.round(Number(l.bars));
   if (Number.isFinite(bars) && bars >= MIN_BARS && bars <= MAX_BARS) out.bars = bars;
   if ((TIME_SIGNATURES as readonly string[]).includes(l.time)) out.time = l.time;
+  const key = Math.round(Number(l.key));
+  if (Number.isFinite(key) && key !== 0 && Math.abs(key) <= 7) out.key = key;
   if (Array.isArray(l.bar)) {
     out.bar = l.bar.map((b: any): BarOptions => {
       const o: BarOptions = {};
@@ -115,6 +120,7 @@ export function cleanLine(l: LineOptions | null | undefined): LineOptions | null
   const out: LineOptions = {};
   if (l.bars !== undefined) out.bars = l.bars;
   if (l.time) out.time = l.time;
+  if (l.key) out.key = l.key;
   const bar = (l.bar ?? []).map(b => ({ ...(b.repeatStart ? { repeatStart: true } : {}), ...(b.repeatEnd ? { repeatEnd: true } : {}), ...(b.volta ? { volta: b.volta } : {}) }));
   while (bar.length && Object.keys(bar[bar.length - 1]).length === 0) bar.pop();
   if (bar.length) out.bar = bar;

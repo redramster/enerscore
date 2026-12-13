@@ -261,6 +261,7 @@ export function LineOptionsDialog({
 }) {
   const [bars, setBars] = useState(options.bars ?? defaultBars);
   const [time, setTime] = useState(options.time ?? '');
+  const [key, setKey] = useState(options.key ?? 0);
   const [perBar, setPerBar] = useState<BarOptions[]>(options.bar ?? []);
   const bar = (i: number) => perBar[i] ?? {};
   // From the latest state, so two quick taps both count.
@@ -271,7 +272,8 @@ export function LineOptionsDialog({
       next[i] = { ...next[i], ...change };
       return next;
     });
-  const save = () => onSave({ bars, time: time || undefined, bar: perBar.slice(0, bars) });
+  const save = () => onSave({ bars, time: time || undefined, key: key || undefined, bar: perBar.slice(0, bars) });
+  const keyName = key === 0 ? 'None' : `${Math.abs(key)} ${key > 0 ? '♯' : '♭'}`;
   return (
     <Overlay onClose={onCancel}>
       <div className="card lineCard">
@@ -282,6 +284,14 @@ export function LineOptionsDialog({
             <button type="button" aria-label="Fewer bars" disabled={bars <= MIN_BARS} onClick={() => setBars(clamp(bars - 1, MIN_BARS, MAX_BARS))}>−</button>
             <span aria-live="polite">{bars}</span>
             <button type="button" aria-label="More bars" disabled={bars >= MAX_BARS} onClick={() => setBars(clamp(bars + 1, MIN_BARS, MAX_BARS))}>+</button>
+          </div>
+        </div>
+        <div className="field">
+          <span className="label">Key signature</span>
+          <div className="stepper">
+            <button type="button" aria-label="More flats" disabled={key <= -7} onClick={() => setKey(key - 1)}>♭</button>
+            <span aria-live="polite" className="keyName">{keyName}</span>
+            <button type="button" aria-label="More sharps" disabled={key >= 7} onClick={() => setKey(key + 1)}>♯</button>
           </div>
         </div>
         <div className="field">

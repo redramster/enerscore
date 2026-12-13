@@ -21,6 +21,8 @@ export type SystemLayout = {
   bars: BarLayout[];
   /** The time signature at the start of the line, for example "3/4", or null. */
   time: string | null;
+  /** The key signature: sharps (positive) or flats (negative), 0 for none. */
+  key: number;
   piano: boolean;
 };
 export type TextLayout = { text: string; x: number; y: number; size: number; maxWidth: number; bold: boolean };
@@ -30,6 +32,11 @@ export type PageLayout = { title: TextLayout | null; systems: SystemLayout[]; pa
 const CLEF_WIDTH = 11;
 /** Width of a time signature after the clef. */
 export const TIME_WIDTH = 6;
+/** Room for each sharp or flat of a key signature, which comes between the clef and the time signature. */
+export const KEY_STEP = 2.2;
+export const keyWidth = (key: number) => (key ? Math.abs(key) * KEY_STEP + 1 : 0);
+/** Where a key signature starts: just after the clef. */
+export const KEY_OFFSET = CLEF_WIDTH - 0.5;
 
 /**
  * Where the staves, bar lines, clefs and texts of one page go. The score file does not
@@ -57,7 +64,8 @@ export function layout(score: Score, pageIndex: number): PageLayout {
     const options = score.pages[pageIndex]?.lines?.[i] ?? {};
     const barCount = options.bars ?? score.barsPerLine;
     const time = options.time ?? null;
-    const firstBarX = x0 + CLEF_WIDTH + (time ? TIME_WIDTH : 0);
+    const key = options.key ?? 0;
+    const firstBarX = x0 + CLEF_WIDTH + keyWidth(key) + (time ? TIME_WIDTH : 0);
     const barWidth = (x1 - firstBarX) / barCount;
     const barXs: number[] = [];
     const bars: BarLayout[] = [];
@@ -66,7 +74,7 @@ export function layout(score: Score, pageIndex: number): PageLayout {
       bars.push({ x0: firstBarX + barWidth * b, x1: firstBarX + barWidth * (b + 1), repeatStart: !!o.repeatStart, repeatEnd: !!o.repeatEnd, volta: o.volta ?? null });
       barXs.push(firstBarX + barWidth * (b + 1));
     }
-    systems.push({ x0, x1, top: t, bottom: t + systemHeight, staves, barXs, firstBarX, bars, time, piano });
+    systems.push({ x0, x1, top: t, bottom: t + systemHeight, staves, barXs, firstBarX, bars, time, key, piano });
   }
 
   return {

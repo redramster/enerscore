@@ -29,7 +29,7 @@ export interface PlacedStem {
 }
 
 /** Flag k of a stem: it leaves the tip to the right and bends toward the head. */
-function flagStroke(up: boolean, x: number, tipY: number, k: number): Stroke {
+export function flagStroke(up: boolean, x: number, tipY: number, k: number): Stroke {
   const d = up ? 1 : -1;
   const y0 = tipY + d * k * FLAG_GAP;
   const p = (dx: number, dy: number) => ({ x: x + dx * S, y: y0 + d * dy * S });

@@ -1,0 +1,27 @@
+// @vitest-environment jsdom
+import { strToU8, zipSync } from 'fflate';
+import { describe, expect, it } from 'vitest';
+import { createScore, serializeScore } from '../model';
+import { readScoreFile } from './web';
+
+const XML = '<score-partwise><work><work-title>Song</work-title></work><part id="P1"><measure number="1"><attributes><divisions>1</divisions></attributes><note><pitch><step>C</step><octave>5</octave></pitch><duration>4</duration><type>whole</type></note></measure></part></score-partwise>';
+const u8 = (t: string) => new Uint8Array([...strToU8(t)]);
+
+describe('readScoreFile', () => {
+  it('reads an Enerscore score file', async () => {
+    const s = await readScoreFile(new File([serializeScore(createScore('Mine'))], 'Mine.score.json'));
+    expect(s.name).toBe('Mine');
+  });
+
+  it('reads a MusicXML file', async () => {
+    const s = await readScoreFile(new File([XML], 'song.musicxml'));
+    expect(s.name).toBe('Song');
+    expect(s.pages[0].strokes.length).toBeGreaterThan(0);
+  });
+
+  it('reads a compressed .mxl file', async () => {
+    const zip = zipSync({ 'META-INF/container.xml': u8('<container><rootfiles><rootfile full-path="song.xml"/></rootfiles></container>'), 'song.xml': u8(XML) });
+    const s = await readScoreFile(new File([zip], 'song.mxl'));
+    expect(s.name).toBe('Song');
+  });
+});

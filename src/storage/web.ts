@@ -1,4 +1,5 @@
 import { parseScore, type Score } from '../model';
+import { readMusicXml, unzipMxl } from '../musicxml';
 
 /**
  * Files for the web site: a download and a file picker. The browser cannot write
@@ -20,14 +21,19 @@ export function pickScoreFile(): Promise<Score | null> {
   return new Promise((resolve, reject) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.json,application/json';
+    // MusicXML too. iPad Files greys out the types it is not given here.
+    input.accept = [
+      '.json', 'application/json',
+      '.musicxml', '.mxl', '.xml', 'application/xml', 'text/xml',
+      'application/vnd.recordare.musicxml+xml', 'application/vnd.recordare.musicxml',
+    ].join(',');
     input.style.display = 'none';
     input.addEventListener('change', async () => {
       const file = input.files?.[0];
       input.remove();
       if (!file) return resolve(null);
       try {
-        resolve(parseScore(await file.text()));
+        resolve(await readScoreFile(file));
       } catch (err) {
         reject(err);
       }
@@ -39,4 +45,14 @@ export function pickScoreFile(): Promise<Score | null> {
     document.body.appendChild(input);   // iPad Safari ignores a click on an input that is not in the page
     input.click();
   });
+}
+
+/** A score from a picked file: an Enerscore score file, a MusicXML file, or a compressed MusicXML (.mxl) file. */
+export async function readScoreFile(file: File): Promise<Score> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  // A zip file starts with "PK".
+  if (/\.mxl$/i.test(file.name) || (bytes[0] === 0x50 && bytes[1] === 0x4b)) return readMusicXml(unzipMxl(bytes), file.name);
+  const text = new TextDecoder().decode(bytes);
+  if (/\.(musicxml|xml)$/i.test(file.name) || text.trimStart().startsWith('<')) return readMusicXml(text, file.name);
+  return parseScore(text);
 }
