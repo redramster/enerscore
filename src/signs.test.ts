@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { STAVE_SPACE as S } from './layout';
 import type { Stroke } from './model';
+import drawn from './signs.drawn.json';
 import { recognizeSign, signStrokes } from './signs';
 
 const X = 100;
@@ -38,7 +39,7 @@ function flat(x: number, bowlY: number, h = 3 * S, retrace = true): Stroke {
   const foot = bowlY + h * 0.3;
   const r = h * 0.3;
   const start: [number, number][] = retrace ? [[x, top], [x, foot], [x, bowlY - r * 0.5]] : [[x, top], [x, bowlY - r * 0.5]];
-  return path(...start, ...arc(x + r * 0.2, bowlY, r * 1.1, r * 0.6, -Math.PI * 0.75, Math.PI * 0.6), [x, foot]);
+  return path(...start, ...arc(x + r * 0.2, bowlY, r * 1.1, r * 0.6, retrace ? -Math.PI * 0.75 : -Math.PI * 0.6, Math.PI * 0.6), [x, foot]);
 }
 
 describe('recognizeSign: box to sharp', () => {
@@ -89,6 +90,31 @@ describe('recognizeSign: flat', () => {
     const h = path([X, Y - 4], [X, Y + 2], [X, Y - 0.5], ...arc(X + 1, Y - 0.5, 1, 1, Math.PI, Math.PI * 2, 8), [X + 2, Y + 2]);
     expect(recognizeSign(h)).toBeNull();
     expect(recognizeSign(path([X, Y - 4], [X, Y + 2]))).toBeNull();
+  });
+});
+
+describe('recognizeSign: shapes that stay as drawn', () => {
+  it('leaves a triangle, an oval, a "6", a "c" and a slur', () => {
+    expect(recognizeSign(path([X, Y - 2], [X + 2, Y + 1.5], [X - 2, Y + 1.5], [X - 0.1, Y - 1.8]))).toBeNull();
+    expect(recognizeSign(path(...arc(X, Y, 2.2, 1.5, 0, Math.PI * 2, 32)))).toBeNull();
+    expect(recognizeSign(path([X + 1, Y - 4], ...arc(X, Y, 1.3, 1.3, Math.PI, Math.PI * 3, 20)))).toBeNull();
+    expect(recognizeSign(path(...arc(X, Y, 1.5, 1.8, -Math.PI * 0.3, -Math.PI * 1.7, 16)))).toBeNull();
+    expect(recognizeSign(path(...arc(X, Y, 8, 2, Math.PI, Math.PI * 2, 20)))).toBeNull();
+  });
+});
+
+describe('recognizeSign on shapes drawn by hand in the app', () => {
+  // Strokes as the app saved them from a mouse: small "b"s whose bowl closes at the stem,
+  // a slanted "b", and boxes with slanted sides and an overshoot at the end.
+  it.each((drawn as { drawn: string; stroke: Stroke }[]).map((d, i) => [i, d.drawn, d.stroke] as const))('stroke %i is a %s', (_, kind, stroke) => {
+    expect(recognizeSign(stroke)?.kind).toBe(kind);
+  });
+
+  it('places a drawn flat on its stem and bowl', () => {
+    const s = recognizeSign((drawn as { stroke: Stroke }[])[2].stroke)!;
+    expect(s.x).toBeCloseTo(36.28, 0);
+    expect(s.y).toBeGreaterThan(78);
+    expect(s.y).toBeLessThan(80.8);
   });
 });
 
