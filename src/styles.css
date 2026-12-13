@@ -155,3 +155,10 @@ input.invalid { border-color: #c0392b; }
 .rowMore { font-size: 22px; line-height: 1; }
 .btn.danger { color: #c0392b; }
 @media (max-width: 560px) { .rowState { display: none; } }
+
+/* ---------- Google account ---------- */
+.account { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; min-height: 40px; font-size: 14px; color: var(--muted); }
+.account #accountText { flex: 1; min-width: 0; }
+.account .btn { flex: none; height: 40px; }
+.note.problem { color: #c0392b; margin: -6px 0 14px; }
+[hidden] { display: none !important; }

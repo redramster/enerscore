@@ -6,6 +6,7 @@ import type { Paper } from '../pdf';
 import { deliver, type DeliverEnv } from '../share';
 import { downloadBlob, pickScoreFile } from '../storage/web';
 import { clamp } from '../util';
+import { initAccount } from './account';
 import { $, anyOverlayOpen, closeOverlay, openOverlay } from './dom';
 import { renderLibrary } from './library';
 import { initQrDialog } from './qr';
@@ -418,6 +419,7 @@ export function startApp(): void {
   });
 
   initQrDialog();
+  initAccount();
 
   // ---------------------------------------------------------------- keyboard (desktop)
 

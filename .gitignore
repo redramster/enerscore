@@ -2,3 +2,7 @@ node_modules
 dist
 *.local
 .DS_Store
+
+# Google credential files. The client secret must never be in this public repo.
+/google/
+client_secret*.json
