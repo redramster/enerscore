@@ -201,3 +201,32 @@ describe('removePage', () => {
     expect(pageToShow(c, score, 0, 'undo')).toBe(1);
   });
 });
+
+describe('replaceLastMany', () => {
+  it('replaces the last actions with one, so one undo removes the result', () => {
+    const score = createScore('x');
+    const h = new History();
+    const a: Command = { type: 'addStroke', page: 0, stroke: stroke(1) };
+    const b: Command = { type: 'addStroke', page: 0, stroke: stroke(2) };
+    const c: Command = { type: 'addStroke', page: 0, stroke: stroke(3) };
+    h.exec(score, a);
+    h.exec(score, b);
+    h.exec(score, c);
+    const chord: Command = { type: 'addStrokes', page: 0, strokes: [stroke(9)] };
+    expect(h.replaceLastMany(score, [b, c], chord)).toBe(true);
+    expect(score.pages[0].strokes).toEqual([stroke(1), stroke(9)]);
+    h.undo(score);
+    expect(score.pages[0].strokes).toEqual([stroke(1)]);
+  });
+
+  it('changes nothing when the actions are not the last ones', () => {
+    const score = createScore('x');
+    const h = new History();
+    const a: Command = { type: 'addStroke', page: 0, stroke: stroke(1) };
+    const b: Command = { type: 'addStroke', page: 0, stroke: stroke(2) };
+    h.exec(score, a);
+    h.exec(score, b);
+    expect(h.replaceLastMany(score, [a], { type: 'addStrokes', page: 0, strokes: [] })).toBe(false);
+    expect(score.pages[0].strokes).toHaveLength(2);
+  });
+});

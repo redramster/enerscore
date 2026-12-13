@@ -109,6 +109,19 @@ export class History {
     return true;
   }
 
+  /**
+   * Replaces the last few actions with one other action, so that one undo removes the
+   * result. Used when the strokes of a written letter become a typed chord.
+   * Returns false, and changes nothing, when `previous` are not the last actions in order.
+   */
+  replaceLastMany(score: Score, previous: Command[], next: Command): boolean {
+    const tail = this.undoStack.slice(-previous.length);
+    if (previous.length === 0 || tail.length !== previous.length || tail.some((c, i) => c !== previous[i])) return false;
+    for (const c of [...previous].reverse()) this.discard(score, c);
+    this.exec(score, next);
+    return true;
+  }
+
   clear(): void {
     this.undoStack.length = 0;
     this.redoStack.length = 0;

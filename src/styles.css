@@ -200,3 +200,21 @@ input.invalid { border-color: #c0392b; }
 .accountMenu button:disabled { opacity: .4; cursor: default; }
 .accountMenu button svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .accountMenu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 4px; }
+
+/* ---------- pen menu and chords tool ---------- */
+.penMenu {
+  position: fixed; z-index: 36; width: 170px; padding: 6px;
+  border-radius: 12px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0,0,0,.14);
+}
+.penMenu button {
+  display: flex; align-items: center; gap: 10px; width: 100%; height: 44px; padding: 0 10px;
+  border: 0; border-radius: 8px; background: transparent; text-align: left; cursor: pointer; font: inherit;
+}
+.penMenu button:hover { background: #f1f0ec; }
+.penMenu button.on { background: #ecebe6; font-weight: 600; }
+.penMenu button svg { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-linecap: round; }
+.chordBtn { font-weight: 700; font-size: 16px; }
+.chordBtn sup { font-size: 10px; margin-left: 1px; }
+.numbers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 12px; }
+.numbers button { height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font: inherit; font-weight: 600; cursor: pointer; }
+.numbers button.on { background: #1f1f1d; color: #fff; border-color: #1f1f1d; }

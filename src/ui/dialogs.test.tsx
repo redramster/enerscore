@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { NewScoreDialog, RemovePageDialog, RenameDialog } from './dialogs';
+import { ChordNumberDialog, NewScoreDialog, RemovePageDialog, RenameDialog } from './dialogs';
 
 afterEach(cleanup);
 
@@ -48,5 +48,16 @@ describe('RemovePageDialog', () => {
     expect(onRemove).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Remove page' }));
     expect(onRemove).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('ChordNumberDialog', () => {
+  it('lists the numbers with the root, marks the current one, and picks one', () => {
+    const onPick = vi.fn();
+    render(<ChordNumberDialog root="C" current="maj7" onPick={onPick} onCancel={() => {}} />);
+    expect(screen.getByRole('heading').textContent).toBe('Cmaj7');
+    expect(screen.getByRole('button', { name: 'Cmaj7' }).className).toBe('on');
+    fireEvent.click(screen.getByRole('button', { name: 'C9' }));
+    expect(onPick).toHaveBeenCalledWith('9');
   });
 });

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { RowAction } from '../app/controller';
+import { NUMBER_SUFFIXES } from '../chords';
 import type { Entry } from '../library';
 import { DEFAULT_BARS, MAX_BARS, MIN_BARS, type Arrangement } from '../model';
 import type { Paper } from '../pdf';
@@ -193,6 +194,26 @@ export function RemovePageDialog({ page, onRemove, onCancel }: { page: number; o
         <p className="note">The page and everything drawn on it are removed. Undo puts it back.</p>
         <div className="choices">
           <button type="button" className="btn danger" onClick={onRemove}>Remove page</button>
+          <button type="button" className="btn link" onClick={onCancel}>Cancel</button>
+        </div>
+      </div>
+    </Overlay>
+  );
+}
+
+export function ChordNumberDialog({ root, current, onPick, onCancel }: { root: string; current: string; onPick(suffix: string): void; onCancel(): void }) {
+  return (
+    <Overlay onClose={onCancel}>
+      <div className="card">
+        <h2>{root + current}</h2>
+        <div className="numbers">
+          {NUMBER_SUFFIXES.map(s => (
+            <button key={s} type="button" className={s === current ? 'on' : undefined} onClick={() => onPick(s)}>
+              {root + s}
+            </button>
+          ))}
+        </div>
+        <div className="choices">
           <button type="button" className="btn link" onClick={onCancel}>Cancel</button>
         </div>
       </div>

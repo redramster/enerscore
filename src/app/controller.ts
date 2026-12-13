@@ -12,10 +12,13 @@ import { recognizeRest, restStrokes } from '../rests';
 import { recognizeSign, signStrokes } from '../signs';
 import { changeSymbol, findSymbolAt } from '../symbols';
 import { stemFor } from '../stems';
+import { chordStrokes, findChordAt, hasNumber, nextSuffix, placedChords, setSuffix, type PlacedChord } from '../chords';
+import { readLetter } from '../letters';
+import type { Stroke } from '../model';
 import type { Paper } from '../pdf';
 import { deliver, type DeliverEnv } from '../share';
 import { downloadBlob, pickScoreFile } from '../storage/web';
-import { Stage, type Tool } from '../ui/stage';
+import { Stage } from '../ui/stage';
 import { watchForUpdates } from '../ui/update';
 import { clamp } from '../util';
 import { createAuth } from './googleAuth';
@@ -31,7 +34,14 @@ export type Dialog =
   | { kind: 'row'; entry: Entry }
   | { kind: 'pdf'; score: Score }
   | { kind: 'qr' }
-  | { kind: 'removePage' };
+  | { kind: 'removePage' }
+  | { kind: 'chordNumber'; page: number; chord: PlacedChord };
+
+/** The chords tool draws letters that become chord names. */
+export type ToolKind = 'pen' | 'eraser' | 'chord';
+
+/** A written letter is read after the pen rests this long, so a letter can have several strokes. */
+const LETTER_PAUSE_MS = 900;
 
 export type RowAction = 'open' | 'rename' | 'duplicate' | 'export' | 'pdf' | 'delete';
 
@@ -43,7 +53,7 @@ export type AppView = {
   scoreName: string | null;
   pageIndex: number;
   pageCount: number;
-  toolKind: Tool['kind'];
+  toolKind: ToolKind;
   penIndex: number;
   canUndo: boolean;
   canRedo: boolean;
@@ -64,7 +74,7 @@ export class AppController {
   private score: Score | null = null;
   private currentId: string | null = null;
   private pageIndex = 0;
-  private toolKind: Tool['kind'] = 'pen';
+  private toolKind: ToolKind = 'pen';
   private penIndex = 1;
   private screen: AppView['screen'] = 'starting';
   private entries: Entry[] = [];
@@ -76,6 +86,8 @@ export class AppController {
   private updateIfReady: () => void = () => {};
   /** The note that the last pen tap placed, so a quick repeat tap can change it. */
   private note: { command: Command; taps: number; x: number; y: number } | null = null;
+  /** The strokes of the letter being written with the chords tool. */
+  private letter: { page: number; commands: Command[]; strokes: Stroke[]; timer: number } | null = null;
   private readonly history = new History();
   private readonly listeners = new Set<() => void>();
   private readonly saver: Autosaver<{ id: string; score: Score }>;
@@ -147,8 +159,10 @@ export class AppController {
     this.stage = new Stage({
       score: () => this.score,
       pageIndex: () => this.pageIndex,
-      tool: () => (this.toolKind === 'pen' ? { kind: 'pen', width: PEN_WIDTHS[this.penIndex] } : { kind: 'eraser' }),
+      tool: () =>
+        this.toolKind === 'eraser' ? { kind: 'eraser' } : { kind: 'pen', width: PEN_WIDTHS[this.toolKind === 'chord' ? 1 : this.penIndex] },
       strokeDone: drawn => {
+        if (this.toolKind === 'chord') return this.letterStroke(drawn);
         const page = this.pageIndex;
         const pageStrokes = this.score!.pages[page].strokes;
         // The first shape that the stroke matches replaces it. Lines that join notes come first.
@@ -238,6 +252,7 @@ export class AppController {
   private noteTapped(x: number, y: number, repeat: boolean): void {
     const s = this.score;
     if (!s) return;
+    if (this.toolKind === 'chord') return this.chordTapped(x, y);
     const page = this.pageIndex;
     const prev = this.note;
     if (repeat && prev) {
@@ -277,7 +292,75 @@ export class AppController {
     this.changed();
   }
 
+  // ---------------------------------------------------------------- chords
+
+  /** A stroke of a letter. Strokes that follow quickly and nearby belong to the same letter. */
+  private letterStroke(drawn: Stroke): void {
+    const s = this.score!;
+    const page = this.pageIndex;
+    const p = this.letter;
+    if (p && (p.page !== page || !nearLetter(p.strokes, drawn))) this.readLetterNow();
+    const command: Command = { type: 'addStroke', page, stroke: drawn };
+    this.history.exec(s, command);
+    const pending = this.letter ?? { page, commands: [], strokes: [], timer: 0 };
+    window.clearTimeout(pending.timer);
+    pending.commands.push(command);
+    pending.strokes.push(drawn);
+    pending.timer = window.setTimeout(() => this.readLetterNow(), LETTER_PAUSE_MS);
+    this.letter = pending;
+    this.changed();
+  }
+
+  /** Reads the letter being written. A letter A to G becomes a typed chord, as one undo step. */
+  private readLetterNow(): void {
+    const p = this.letter;
+    if (!p) return;
+    window.clearTimeout(p.timer);
+    this.letter = null;
+    const s = this.score;
+    const read = s && readLetter(p.strokes);
+    if (!s || !read) return;
+    const strokes = chordStrokes({ root: read.root, suffix: '' }, read.x, read.baseline);
+    if (this.history.replaceLastMany(s, p.commands, { type: 'addStrokes', page: p.page, strokes })) {
+      this.stage?.redrawInk();
+      this.changed();
+    }
+  }
+
+  /** A tap on a chord's letter changes major, minor, major seventh, minor seventh. A tap on its number opens the numbers. */
+  private chordTapped(x: number, y: number): void {
+    this.readLetterNow();
+    const s = this.score!;
+    const page = this.pageIndex;
+    const strokes = s.pages[page].strokes;
+    const hit = findChordAt(strokes, x, y);
+    if (!hit) return;
+    if (hit.on === 'suffix' && hasNumber(hit.chord.suffix)) return this.openDialog({ kind: 'chordNumber', page, chord: hit.chord });
+    this.history.exec(s, { type: 'change', page, before: strokes.slice(), after: setSuffix(strokes, hit.chord, nextSuffix(hit.chord.suffix)) });
+    this.changed();
+  }
+
+  /** The choice in the numbers menu. */
+  setChordNumber(suffix: string): void {
+    const d = this.dialog;
+    const s = this.score;
+    this.closeDialog();
+    if (!s || d?.kind !== 'chordNumber') return;
+    const strokes = s.pages[d.page].strokes;
+    const chord = placedChords(strokes).find(c => c.start === d.chord.start && c.root === d.chord.root && c.suffix === d.chord.suffix);
+    if (!chord || chord.suffix === suffix) return;
+    this.history.exec(s, { type: 'change', page: d.page, before: strokes.slice(), after: setSuffix(strokes, chord, suffix) });
+    this.changed();
+  }
+
+  setChordTool(): void {
+    this.toolKind = 'chord';
+    this.stage?.hideEraserCursor();
+    this.emit();
+  }
+
   private openScore(id: string, next: Score): void {
+    this.readLetterNow();
     this.note = null;
     this.score = next;
     this.currentId = id;
@@ -296,6 +379,7 @@ export class AppController {
   showPage(index: number): void {
     if (!this.score) return;
     this.stage?.finishInput();
+    this.readLetterNow();
     const next = clamp(index, 0, this.score.pages.length - 1);
     if (next !== this.pageIndex) this.stage?.scrollToTop();   // a new page starts at its top
     this.pageIndex = next;
@@ -304,6 +388,7 @@ export class AppController {
   }
 
   setPen(index: number): void {
+    this.readLetterNow();
     this.toolKind = 'pen';
     this.penIndex = index;
     this.stage?.hideEraserCursor();
@@ -311,6 +396,7 @@ export class AppController {
   }
 
   setEraser(): void {
+    this.readLetterNow();
     this.toolKind = 'eraser';
     this.emit();
   }
@@ -322,6 +408,7 @@ export class AppController {
   undo(): void {
     if (!this.score) return;
     this.stage?.finishInput();
+    this.readLetterNow();
     const command = this.history.undo(this.score);
     if (!command) return;
     this.changed();
@@ -331,6 +418,7 @@ export class AppController {
   redo(): void {
     if (!this.score) return;
     this.stage?.finishInput();
+    this.readLetterNow();
     const command = this.history.redo(this.score);
     if (!command) return;
     this.changed();
@@ -377,6 +465,7 @@ export class AppController {
   /** Closes the open score and shows the list of scores. */
   async showLibrary(): Promise<void> {
     this.stage?.finishInput();
+    this.readLetterNow();
     await this.saver.flush();
     this.score = null;
     this.currentId = null;
@@ -558,4 +647,18 @@ export class AppController {
       this.showPage(this.pageIndex + 1);
     }
   }
+}
+
+/** True when a new stroke is close enough to the letter's strokes to be part of the same letter. */
+function nearLetter(letter: Stroke[], stroke: Stroke): boolean {
+  const box = (ss: Stroke[]) => {
+    const p = ss.flatMap(t => t.points);
+    const xs = p.filter((_, i) => i % 2 === 0);
+    const ys = p.filter((_, i) => i % 2 === 1);
+    return { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), b: Math.max(...ys) };
+  };
+  const a = box(letter);
+  const b = box([stroke]);
+  const gap = Math.max(a.l - b.r, b.l - a.r, a.t - b.b, b.t - a.b, 0);
+  return gap <= 0.6 * Math.max(a.r - a.l, a.b - a.t, 3);
 }
