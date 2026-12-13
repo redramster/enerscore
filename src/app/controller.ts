@@ -3,6 +3,7 @@ import type { Account, AuthState, GoogleAuth } from '../google/auth';
 import { loadGoogle } from '../google/gis';
 import { History, pageToShow, type Command } from '../history';
 import { addScore, deleteScore, duplicateScore, listScores, loadScore, markExported, renameScore, saveScore, type Entry } from '../library';
+import { snapToStave } from '../layout';
 import { createScore, fileName, PEN_WIDTHS, serializeScore, type Arrangement, type Score } from '../model';
 import { changeNote, findNoteAt, kindForTaps, noteStrokes } from '../notes';
 import { arcFor } from '../arcs';
@@ -170,7 +171,8 @@ export class AppController {
         const arc = line ? null : arcFor(drawn, pageStrokes);
         const sign = line || arc ? null : recognizeSign(drawn);
         const rest = line || arc || sign ? null : recognizeRest(drawn);
-        const shape = arc ?? (sign ? signStrokes(sign.kind, sign.x, sign.y) : rest ? restStrokes('quarter', rest.x, rest.y) : null);
+        // A flat or sharp sits on its pitch, like a note.
+        const shape = arc ?? (sign ? signStrokes(sign.kind, sign.x, snapToStave(this.score!, page, sign.y)) : rest ? restStrokes('quarter', rest.x, rest.y) : null);
         this.history.exec(this.score!, shape ? { type: 'addStrokes', page, strokes: shape } : { type: 'addStroke', page, stroke: line ?? drawn });
         this.changed();
       },
@@ -286,9 +288,11 @@ export class AppController {
       this.changed();
       return;
     }
-    const command: Command = { type: 'addStrokes', page, strokes: noteStrokes('filled', x, y) };
+    // A new note sits exactly on the nearest line or space.
+    const pitchY = snapToStave(s, page, y);
+    const command: Command = { type: 'addStrokes', page, strokes: noteStrokes('filled', x, pitchY) };
     this.history.exec(s, command);
-    this.note = { command, taps: 1, x, y };
+    this.note = { command, taps: 1, x, y: pitchY };
     this.changed();
   }
 

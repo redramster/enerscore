@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inTitleBox, layout, STAVE_HEIGHT, STAVE_SPACE } from './layout';
+import { inTitleBox, layout, STAVE_HEIGHT, STAVE_SPACE, snapToStave } from './layout';
 import { createScore, PAGE_H, PAGE_W } from './model';
 
 describe('layout', () => {
@@ -88,5 +88,33 @@ describe('inTitleBox', () => {
 
   it('does not exist on a page without a title', () => {
     expect(inTitleBox(score, 1, title.x, title.y - 1)).toBe(false);
+  });
+});
+
+describe('snapToStave', () => {
+  const single = createScore('A');
+  const top = layout(single, 0).systems[0].staves[0].top;
+
+  it('moves a point to the nearest line or space of the stave', () => {
+    expect(snapToStave(single, 0, top + 0.3)).toBeCloseTo(top, 5);   // the top line
+    expect(snapToStave(single, 0, top + 0.8)).toBeCloseTo(top + 1, 5);   // the space below it
+    expect(snapToStave(single, 0, top + 4.6)).toBeCloseTo(top + 5, 5);
+    expect(snapToStave(single, 0, top + 7.9)).toBeCloseTo(top + 8, 5);   // the bottom line
+  });
+
+  it('also snaps above and below the stave, where ledger lines go', () => {
+    expect(snapToStave(single, 0, top - 2.2)).toBeCloseTo(top - 2, 5);
+    expect(snapToStave(single, 0, top + 11.1)).toBeCloseTo(top + 11, 5);
+  });
+
+  it('uses the nearest stave of a piano system', () => {
+    const piano = createScore('B', 'piano');
+    const [treble, bass] = layout(piano, 0).systems[0].staves;
+    expect(snapToStave(piano, 0, bass.top + 3.2)).toBeCloseTo(bass.top + 3, 5);
+    expect(snapToStave(piano, 0, treble.top + 6.7)).toBeCloseTo(treble.top + 7, 5);
+  });
+
+  it('leaves a point far from every stave where it is', () => {
+    expect(snapToStave(single, 0, 10.37)).toBe(10.37);
   });
 });

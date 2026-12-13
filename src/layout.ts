@@ -72,3 +72,27 @@ export function inTitleBox(score: Score, pageIndex: number, x: number, y: number
   const halfWidth = clamp(title.text.length * title.size * 0.55, 30, title.maxWidth) / 2;
   return Math.abs(x - title.x) <= halfWidth && y >= title.y - title.size * 1.3 && y <= title.y + title.size * 0.5;
 }
+
+/** Notes snap above and below a stave as far as four ledger lines. */
+const SNAP_REACH = 4 * STAVE_SPACE;
+
+/**
+ * The nearest line or space position (a multiple of half a stave space) of the stave
+ * nearest to y, so a note sits exactly on its pitch. A point that is far from every
+ * stave stays where it is.
+ */
+export function snapToStave(score: Score, pageIndex: number, y: number): number {
+  let best = y;
+  let bestCenter = Infinity;
+  for (const system of layout(score, pageIndex).systems) {
+    for (const stave of system.staves) {
+      const outside = Math.max(stave.top - SNAP_REACH - y, y - (stave.top + STAVE_HEIGHT + SNAP_REACH), 0);
+      if (outside > STAVE_SPACE) continue;
+      const center = Math.abs(y - (stave.top + STAVE_HEIGHT / 2));
+      if (center >= bestCenter) continue;
+      bestCenter = center;
+      best = stave.top + Math.round((y - stave.top) / (STAVE_SPACE / 2)) * (STAVE_SPACE / 2);
+    }
+  }
+  return best;
+}
