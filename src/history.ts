@@ -9,13 +9,15 @@ export type Command =
   /** Strokes that are one action, for example a note head and its dot. */
   | { type: 'addStrokes'; page: number; strokes: Stroke[] }
   | { type: 'erase'; page: number; before: Stroke[]; after: Stroke[] }
+  /** A placed note changed to another kind. */
+  | { type: 'change'; page: number; before: Stroke[]; after: Stroke[] }
   | { type: 'addPage' }
   | { type: 'rename'; before: string; after: string };
 
 function apply(score: Score, c: Command): void {
   if (c.type === 'addStroke') score.pages[c.page].strokes.push(c.stroke);
   else if (c.type === 'addStrokes') score.pages[c.page].strokes.push(...c.strokes);
-  else if (c.type === 'erase') score.pages[c.page].strokes = c.after.slice();
+  else if (c.type === 'erase' || c.type === 'change') score.pages[c.page].strokes = c.after.slice();
   else if (c.type === 'rename') score.name = c.after;
   else score.pages.push({ strokes: [] });
 }
@@ -31,7 +33,7 @@ function revert(score: Score, c: Command): void {
       const i = strokes.lastIndexOf(s);
       if (i >= 0) strokes.splice(i, 1);
     }
-  } else if (c.type === 'erase') {
+  } else if (c.type === 'erase' || c.type === 'change') {
     score.pages[c.page].strokes = c.before.slice();
   } else if (c.type === 'rename') {
     score.name = c.before;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { STAVE_SPACE } from './layout';
-import type { Stroke } from './model';
-import { isRepeatTap, kindForTaps, noteStrokes } from './notes';
+import { createScore, parseScore, serializeScore, type Stroke } from './model';
+import { changeNote, findNoteAt, isRepeatTap, kindForTaps, nextKind, noteStrokes, type NoteKind } from './notes';
 
 const X = 100;
 const Y = 50;
@@ -87,8 +87,8 @@ describe('noteStrokes', () => {
 });
 
 describe('kindForTaps', () => {
-  it('goes filled, dotted, empty, dotted empty, and stays dotted empty', () => {
-    expect([1, 2, 3, 4, 5].map(kindForTaps)).toEqual(['filled', 'dotted', 'empty', 'dottedEmpty', 'dottedEmpty']);
+  it('goes filled, dotted, empty, dotted empty, and then starts again', () => {
+    expect([1, 2, 3, 4, 5].map(kindForTaps)).toEqual(['filled', 'dotted', 'empty', 'dottedEmpty', 'filled']);
   });
 });
 
@@ -106,5 +106,72 @@ describe('isRepeatTap', () => {
   it('does not count a quick tap on the next note of a chord', () => {
     // A third above is one stave space higher.
     expect(isRepeatTap(first, { time: 1200, x: X, y: Y - STAVE_SPACE })).toBe(false);
+  });
+});
+
+describe('nextKind', () => {
+  it('goes round all four kinds', () => {
+    expect((['filled', 'dotted', 'empty', 'dottedEmpty'] as NoteKind[]).map(nextKind)).toEqual(['dotted', 'empty', 'dottedEmpty', 'filled']);
+  });
+});
+
+describe('findNoteAt', () => {
+  const hand: Stroke = { width: 0.6, points: [X - 5, Y - 5, X + 5, Y + 5] };
+  const stem: Stroke = { width: 0.3, points: [X + 1.2, Y, X + 1.2, Y - 7] };
+
+  it('finds each kind of note under a tap, with the place of its strokes', () => {
+    for (const kind of ['filled', 'dotted', 'empty', 'dottedEmpty'] as NoteKind[]) {
+      const strokes = [hand, ...noteStrokes(kind, X, Y), stem];
+      const n = findNoteAt(strokes, X + 0.5, Y - 0.3);
+      expect(n).toMatchObject({ kind, x: X, y: Y, head: 1 });
+      expect(n!.dot).toBe(kind === 'dotted' || kind === 'dottedEmpty' ? 2 : null);
+    }
+  });
+
+  it('finds nothing next to a note, at the next note of a chord, or under a hand-drawn stroke', () => {
+    const strokes = [hand, ...noteStrokes('filled', X, Y)];
+    expect(findNoteAt(strokes, X, Y - STAVE_SPACE)).toBeNull();   // a third up
+    expect(findNoteAt(strokes, X + 3, Y)).toBeNull();
+    expect(findNoteAt([hand], X, Y)).toBeNull();
+  });
+
+  it('picks the closer of two notes', () => {
+    const strokes = [...noteStrokes('filled', X, Y), ...noteStrokes('empty', X + 2.5, Y)];
+    expect(findNoteAt(strokes, X + 1.5, Y)).toMatchObject({ kind: 'empty' });
+  });
+});
+
+describe('changeNote', () => {
+  const stem: Stroke = { width: 0.3, points: [X + 1.2, Y, X + 1.2, Y - 7] };
+  const other: Stroke = { width: 0.6, points: [1, 1, 2, 2] };
+
+  it('replaces the head and dot with the next kind and keeps the other strokes in place', () => {
+    const strokes = [other, ...noteStrokes('dotted', X, Y), stem];
+    const after = changeNote(strokes, findNoteAt(strokes, X, Y)!);
+    expect(after).toEqual([other, ...noteStrokes('empty', X, Y), stem]);
+    expect(after[0]).toBe(other);
+    expect(after[2]).toBe(stem);
+    expect(strokes).toHaveLength(4);   // the old list is not changed
+  });
+
+  it('adds a dot, and goes from dotted empty back to filled', () => {
+    const a = [...noteStrokes('empty', X, Y), stem];
+    expect(changeNote(a, findNoteAt(a, X, Y)!)).toEqual([...noteStrokes('dottedEmpty', X, Y), stem]);
+    const b = [...noteStrokes('dottedEmpty', X, Y), stem];
+    expect(changeNote(b, findNoteAt(b, X, Y)!)).toEqual([...noteStrokes('filled', X, Y), stem]);
+  });
+});
+
+describe('a saved and loaded score', () => {
+  it('still knows its notes, although the file rounds the points', () => {
+    for (const kind of ['filled', 'dotted', 'empty', 'dottedEmpty'] as NoteKind[]) {
+      const score = createScore('A');
+      score.pages[0].strokes.push(...noteStrokes(kind, 101.234567, 52.345678));
+      const strokes = parseScore(serializeScore(score)).pages[0].strokes;
+      const n = findNoteAt(strokes, 101.2, 52.3);
+      expect(n).toMatchObject({ kind, head: 0, dot: kind === 'dotted' || kind === 'dottedEmpty' ? 1 : null });
+      expect(Math.abs(n!.x - 101.234567)).toBeLessThanOrEqual(0.01);
+      expect(changeNote(strokes, n!)).toEqual(noteStrokes(nextKind(kind), n!.x, n!.y));
+    }
   });
 });

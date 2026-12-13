@@ -4,7 +4,7 @@ import { loadGoogle } from '../google/gis';
 import { History, pageToShow, type Command } from '../history';
 import { addScore, deleteScore, duplicateScore, listScores, loadScore, markExported, renameScore, saveScore, type Entry } from '../library';
 import { createScore, fileName, PEN_WIDTHS, serializeScore, type Arrangement, type Score } from '../model';
-import { kindForTaps, noteStrokes } from '../notes';
+import { changeNote, findNoteAt, kindForTaps, noteStrokes } from '../notes';
 import { stemFor } from '../stems';
 import type { Paper } from '../pdf';
 import { deliver, type DeliverEnv } from '../share';
@@ -216,7 +216,10 @@ export class AppController {
     }
   }
 
-  /** One tap places a filled head; quick repeat taps make it dotted, empty, then dotted empty. */
+  /**
+   * A tap places a filled head, or changes the placed note under it to the next kind.
+   * Quick repeat taps on a new note are one undo step with it.
+   */
   private noteTapped(x: number, y: number, repeat: boolean): void {
     const s = this.score;
     if (!s) return;
@@ -225,7 +228,6 @@ export class AppController {
     if (repeat && prev) {
       const taps = prev.taps + 1;
       const kind = kindForTaps(taps);
-      if (kind === kindForTaps(prev.taps)) return;
       // The note stays where the first tap placed it.
       const next: Command = { type: 'addStrokes', page, strokes: noteStrokes(kind, prev.x, prev.y) };
       if (this.history.replaceLast(s, prev.command, next)) {
@@ -233,6 +235,14 @@ export class AppController {
         this.changed();
         return;
       }
+    }
+    const strokes = s.pages[page].strokes;
+    const placed = findNoteAt(strokes, x, y);
+    if (placed) {
+      this.history.exec(s, { type: 'change', page, before: strokes.slice(), after: changeNote(strokes, placed) });
+      this.note = null;
+      this.changed();
+      return;
     }
     const command: Command = { type: 'addStrokes', page, strokes: noteStrokes('filled', x, y) };
     this.history.exec(s, command);

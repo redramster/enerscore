@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { STAVE_SPACE as S } from './layout';
-import type { Stroke } from './model';
-import { noteStrokes } from './notes';
-import { findHead, STEM_LENGTH, stemFor } from './stems';
+import { createScore, parseScore, serializeScore, type Stroke } from './model';
+import { findHead, noteStrokes } from './notes';
+import { STEM_LENGTH, stemFor } from './stems';
 
 const X = 100;
 const Y = 50;
@@ -103,5 +103,14 @@ describe('stemFor', () => {
     const page = [...noteStrokes('filled', X, Y), ...noteStrokes('filled', X + 15, Y)];
     const stem = stemFor(line(X + 15 + 0.6 * S, Y, X + 15 + 0.6 * S, Y - 3 * S), page);
     expect(stem!.points[0]).toBeGreaterThan(X + 15);
+  });
+});
+
+describe('stems on a saved and loaded score', () => {
+  it('joins a head that went through the file', () => {
+    const score = createScore('A');
+    score.pages[0].strokes.push(...noteStrokes('filled', X + 0.123456, Y + 0.654321));
+    const strokes = parseScore(serializeScore(score)).pages[0].strokes;
+    expect(stemFor(line(headRight, Y, headRight, Y - 3 * S), strokes)).not.toBeNull();
   });
 });

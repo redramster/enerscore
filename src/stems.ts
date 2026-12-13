@@ -5,7 +5,7 @@
  */
 import { STAVE_SPACE } from './layout';
 import type { Stroke } from './model';
-import { EMPTY_WIDTH, FILLED_WIDTH, head, SAMPLES } from './notes';
+import { findHead, SAMPLES, type Head } from './notes';
 
 /** The printed standard: three and a half stave spaces. */
 export const STEM_LENGTH = 3.5 * STAVE_SPACE;
@@ -20,31 +20,6 @@ const MAX_BEND = 0.35 * STAVE_SPACE;
 const BEND_SHARE = 0.08;
 /** How far the end of the line can be from the side of the head. */
 const MAX_GAP = 1.2 * STAVE_SPACE;
-
-export interface Head {
-  x: number;
-  y: number;
-  stroke: Stroke;
-}
-
-/**
- * The center of a head that a tap placed, or null. Only an exact copy of a placed head
- * counts, so a hand-drawn circle never gets a stem attached to it.
- */
-export function findHead(s: Stroke): Head | null {
-  if ((s.width !== FILLED_WIDTH && s.width !== EMPTY_WIDTH) || s.points.length !== (SAMPLES + 2) * 2) return null;
-  let x = 0;
-  let y = 0;
-  for (let i = 0; i < SAMPLES; i++) {
-    x += s.points[2 * i];
-    y += s.points[2 * i + 1];
-  }
-  x /= SAMPLES;
-  y /= SAMPLES;
-  const copy = head(x, y, s.width).points;
-  for (let i = 0; i < copy.length; i++) if (Math.abs(copy[i] - s.points[i]) > 1e-6) return null;
-  return { x, y, stroke: s };
-}
 
 /** Where a stem joins the head: the outer edge on the right for an up stem, on the left for a down stem. */
 function joint(h: Head, up: boolean): { x: number; y: number } {
