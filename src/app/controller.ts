@@ -1,0 +1,479 @@
+import { Autosaver } from '../autosave';
+import type { Account, AuthState, GoogleAuth } from '../google/auth';
+import { loadGoogle } from '../google/gis';
+import { History, pageToShow } from '../history';
+import { addScore, deleteScore, duplicateScore, listScores, loadScore, markExported, renameScore, saveScore, type Entry } from '../library';
+import { createScore, fileName, PEN_WIDTHS, serializeScore, type Arrangement, type Score } from '../model';
+import type { Paper } from '../pdf';
+import { deliver, type DeliverEnv } from '../share';
+import { downloadBlob, pickScoreFile } from '../storage/web';
+import { Stage, type Tool } from '../ui/stage';
+import { watchForUpdates } from '../ui/update';
+import { clamp } from '../util';
+import { createAuth } from './googleAuth';
+import { SyncRunner, type SyncView } from './syncRunner';
+
+/** The id of the open score, so a reload of the page returns to it. */
+const OPEN_KEY = 'enerscore.open';
+
+export type Dialog =
+  | { kind: 'new' }
+  /** entry null: the open score. */
+  | { kind: 'rename'; entry: Entry | null }
+  | { kind: 'row'; entry: Entry }
+  | { kind: 'pdf'; score: Score }
+  | { kind: 'qr' };
+
+export type RowAction = 'open' | 'rename' | 'duplicate' | 'export' | 'pdf' | 'delete';
+
+/** What the screen shows. A new object after every change, so React can compare it. */
+export type AppView = {
+  /** starting: the app reads the browser storage. */
+  screen: 'starting' | 'library' | 'editor';
+  entries: Entry[];
+  scoreName: string | null;
+  pageIndex: number;
+  pageCount: number;
+  toolKind: Tool['kind'];
+  penIndex: number;
+  canUndo: boolean;
+  canRedo: boolean;
+  zoomLabel: string;
+  dialog: Dialog | null;
+  auth: { state: AuthState; account: Account | null; problem: string | null };
+  sync: SyncView;
+};
+
+const isField = (t: EventTarget | null) => t instanceof Element && t.closest('input, select, textarea, .selectable') !== null;
+
+/**
+ * The state of the app and everything that changes it. React components read the
+ * view and call the methods. The canvas (Stage) works outside React, because pen
+ * input must reach the canvas without a render in between.
+ */
+export class AppController {
+  private score: Score | null = null;
+  private currentId: string | null = null;
+  private pageIndex = 0;
+  private toolKind: Tool['kind'] = 'pen';
+  private penIndex = 1;
+  private screen: AppView['screen'] = 'starting';
+  private entries: Entry[] = [];
+  private dialog: Dialog | null = null;
+  private zoomLabel = 'Wide';
+  private stage: Stage | null = null;
+  private mounted = false;
+  private storageWarned = false;
+  private updateIfReady: () => void = () => {};
+  private readonly history = new History();
+  private readonly listeners = new Set<() => void>();
+  private readonly saver: Autosaver<{ id: string; score: Score }>;
+  private readonly auth: GoogleAuth;
+  private readonly sync: SyncRunner;
+  private view!: AppView;
+  private readonly deliverEnv: DeliverEnv = {
+    touch: navigator.maxTouchPoints > 0,
+    canShare: file => typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] }),
+    share: file => navigator.share({ files: [file] }),
+    download: downloadBlob,
+  };
+
+  constructor() {
+    this.saver = new Autosaver(
+      () => (this.score && this.currentId ? { id: this.currentId, score: this.score } : null),
+      async open => {
+        await saveScore(open.id, open.score);
+        // A short wait, so that a series of strokes is one upload.
+        this.sync.request(4000);
+      },
+      1000,
+      () => this.storageFailed(),
+    );
+    this.auth = createAuth(() => this.authChanged());
+    this.sync = new SyncRunner(this.auth, () => this.currentId, scores => {
+      if (scores && this.screen === 'library') void this.refreshLibrary();
+      this.emit();
+    });
+    this.emit();
+  }
+
+  // ---------------------------------------------------------------- React store
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  };
+
+  getSnapshot = (): AppView => this.view;
+
+  private emit(): void {
+    const s = this.score;
+    this.view = {
+      screen: this.screen,
+      entries: this.entries,
+      scoreName: s?.name ?? null,
+      pageIndex: this.pageIndex,
+      pageCount: s?.pages.length ?? 0,
+      toolKind: this.toolKind,
+      penIndex: this.penIndex,
+      canUndo: this.history.canUndo,
+      canRedo: this.history.canRedo,
+      zoomLabel: this.zoomLabel,
+      dialog: this.dialog,
+      auth: { state: this.auth.state, account: this.auth.account, problem: this.auth.problem },
+      sync: this.sync?.view() ?? { connected: false, busy: false, failure: null, last: null, lastAt: null },
+    };
+    document.title = s ? `${s.name} · Enerscore` : 'Enerscore';
+    for (const listener of this.listeners) listener();
+  }
+
+  // ---------------------------------------------------------------- start
+
+  /** Connects the canvas once the page elements exist, and opens the last score or the list. */
+  mount(): void {
+    if (this.mounted) return;
+    this.mounted = true;
+    this.stage = new Stage({
+      score: () => this.score,
+      pageIndex: () => this.pageIndex,
+      tool: () => (this.toolKind === 'pen' ? { kind: 'pen', width: PEN_WIDTHS[this.penIndex] } : { kind: 'eraser' }),
+      strokeDone: stroke => {
+        this.history.exec(this.score!, { type: 'addStroke', page: this.pageIndex, stroke });
+        this.changed();
+      },
+      eraseDone: (before, after) => {
+        this.history.record({ type: 'erase', page: this.pageIndex, before: before.slice(), after: after.slice() });
+        this.changed();
+      },
+      zoomLabelChanged: label => {
+        if (label === this.zoomLabel) return;
+        this.zoomLabel = label;
+        this.emit();
+      },
+      titleDoubleTapped: firstTapStroke => {
+        if (this.score && firstTapStroke && this.history.discard(this.score, firstTapStroke)) {
+          this.stage!.redrawInk();
+          this.saver.schedule();
+        }
+        this.showRename(null);
+      },
+    });
+    // Without this, iPad Safari scrolls or zooms the page under the pen.
+    document.getElementById('stage')!.addEventListener('touchstart', e => e.preventDefault(), { passive: false });
+    this.updateIfReady = watchForUpdates(() => this.screen === 'library' && this.dialog === null);
+    // The browser lets a page open a window only during a tap, so Google's script must be there before the tap.
+    void loadGoogle().catch(() => {});
+    // The Google access ends by time, with no event.
+    window.setInterval(() => this.authChanged(), 60_000);
+    // Ask the browser not to delete the scores when the device runs low on space.
+    void navigator.storage?.persist?.().catch(() => {});
+    void this.start();
+  }
+
+  private async start(): Promise<void> {
+    let last: string | null = null;
+    try {
+      last = localStorage.getItem(OPEN_KEY);
+    } catch {
+      // Start on the list of scores.
+    }
+    const stored = last ? await loadScore(last) : null;
+    if (last && stored) this.openScore(last, stored);
+    else await this.showLibrary();
+  }
+
+  // ---------------------------------------------------------------- state changes
+
+  private changed(): void {
+    this.saver.schedule();
+    this.emit();
+  }
+
+  private authChanged(): void {
+    this.sync?.authChanged();
+    this.emit();
+  }
+
+  private storageFailed(): void {
+    if (this.storageWarned) return;
+    this.storageWarned = true;
+    window.alert('The browser refused to store the score. Private browsing does not keep scores. Export the score to keep it.');
+  }
+
+  private remember(id: string | null): void {
+    try {
+      if (id) localStorage.setItem(OPEN_KEY, id);
+      else localStorage.removeItem(OPEN_KEY);
+    } catch {
+      // Without this the app starts on the list of scores.
+    }
+  }
+
+  private openScore(id: string, next: Score): void {
+    this.score = next;
+    this.currentId = id;
+    this.pageIndex = 0;
+    this.history.clear();
+    this.remember(id);
+    this.dialog = null;
+    this.screen = 'editor';
+    this.stage?.scrollToTop();
+    this.stage?.refit();
+    this.emit();
+  }
+
+  // ---------------------------------------------------------------- editor
+
+  showPage(index: number): void {
+    if (!this.score) return;
+    this.stage?.finishInput();
+    const next = clamp(index, 0, this.score.pages.length - 1);
+    if (next !== this.pageIndex) this.stage?.scrollToTop();   // a new page starts at its top
+    this.pageIndex = next;
+    this.stage?.redraw();   // page 1 has the title, and page numbers appear with page 2
+    this.emit();
+  }
+
+  setPen(index: number): void {
+    this.toolKind = 'pen';
+    this.penIndex = index;
+    this.stage?.hideEraserCursor();
+    this.emit();
+  }
+
+  setEraser(): void {
+    this.toolKind = 'eraser';
+    this.emit();
+  }
+
+  nextPreset(): void {
+    this.stage?.nextPreset();
+  }
+
+  undo(): void {
+    if (!this.score) return;
+    this.stage?.finishInput();
+    const command = this.history.undo(this.score);
+    if (!command) return;
+    this.changed();
+    this.showPage(pageToShow(command, this.score, this.pageIndex, 'undo'));
+  }
+
+  redo(): void {
+    if (!this.score) return;
+    this.stage?.finishInput();
+    const command = this.history.redo(this.score);
+    if (!command) return;
+    this.changed();
+    this.showPage(pageToShow(command, this.score, this.pageIndex, 'redo'));
+  }
+
+  addPage(): void {
+    if (!this.score) return;
+    this.stage?.finishInput();
+    this.history.exec(this.score, { type: 'addPage' });
+    this.changed();
+    this.showPage(this.score.pages.length - 1);
+  }
+
+  // ---------------------------------------------------------------- list of scores
+
+  private async refreshLibrary(): Promise<void> {
+    try {
+      this.entries = await listScores();
+    } catch {
+      this.entries = [];
+      this.storageFailed();
+    }
+    this.emit();
+  }
+
+  /** Closes the open score and shows the list of scores. */
+  async showLibrary(): Promise<void> {
+    this.stage?.finishInput();
+    await this.saver.flush();
+    this.score = null;
+    this.currentId = null;
+    this.history.clear();
+    this.remember(null);
+    this.stage?.refit();
+    this.screen = 'library';
+    this.emit();
+    await this.refreshLibrary();
+    this.updateIfReady();
+    this.sync.request();
+  }
+
+  async openEntry(id: string): Promise<void> {
+    const stored = await loadScore(id);
+    if (stored) this.openScore(id, stored);
+    else window.alert('The browser cannot read this score.');
+  }
+
+  /** Adds a score to the library and opens it. */
+  private async addAndOpen(next: Score, exported: boolean): Promise<void> {
+    try {
+      const id = await addScore(next);
+      if (exported) await markExported(id);
+      this.openScore(id, next);
+    } catch {
+      this.storageFailed();
+    }
+  }
+
+  createScore(name: string, arrangement: Arrangement, barsPerLine: number): void {
+    void this.addAndOpen(createScore(name, arrangement, barsPerLine), false);
+  }
+
+  async importFile(): Promise<void> {
+    try {
+      const picked = await pickScoreFile();
+      // The file is a copy outside the browser, so the score starts as exported.
+      if (picked) await this.addAndOpen(picked, true);
+    } catch (err) {
+      window.alert(`Could not open this file. ${err instanceof Error ? err.message : ''}`);
+    }
+  }
+
+  private async exportFile(id: string, s: Score): Promise<void> {
+    const blob = new Blob([serializeScore(s)], { type: 'application/json' });
+    if ((await deliver(blob, fileName(s), this.deliverEnv)) === 'cancelled') return;
+    // The browser does not report whether the user kept the file.
+    await markExported(id);
+    if (this.screen === 'library') await this.refreshLibrary();
+  }
+
+  async exportOpenScore(): Promise<void> {
+    if (!this.score || !this.currentId) return;
+    this.stage?.finishInput();
+    await this.saver.flush();
+    await this.exportFile(this.currentId, this.score);
+  }
+
+  showPdfDialog(): void {
+    if (this.score) this.openDialog({ kind: 'pdf', score: this.score });
+  }
+
+  async exportPdf(paper: Paper): Promise<void> {
+    if (this.dialog?.kind !== 'pdf') return;
+    const s = this.dialog.score;
+    this.stage?.finishInput();
+    this.closeDialog();
+    try {
+      // The PDF library is large and loads on first use.
+      const { buildPdf } = await import('../pdf');
+      await deliver(buildPdf(s, paper).output('blob'), fileName(s, 'pdf'), this.deliverEnv);
+    } catch (err) {
+      window.alert(`Could not make the PDF. ${err instanceof Error ? err.message : ''}`);
+    }
+  }
+
+  async rowAction(action: RowAction, entry: Entry): Promise<void> {
+    this.closeDialog();
+    if (action === 'open') return this.openEntry(entry.id);
+    if (action === 'rename') return this.showRename(entry);
+    if (action === 'duplicate') {
+      await duplicateScore(entry.id);
+    } else if (action === 'delete') {
+      const drive = entry.sync ? ' The next sync moves its Google Drive file to the Drive trash.' : '';
+      if (!window.confirm(`Delete "${entry.name}"? This cannot be undone here.${drive}`)) return;
+      await deleteScore(entry.id);
+      this.sync.request();
+    } else {
+      const stored = await loadScore(entry.id);
+      if (!stored) return window.alert('The browser cannot read this score.');
+      if (action === 'pdf') return this.openDialog({ kind: 'pdf', score: stored });
+      return this.exportFile(entry.id, stored);
+    }
+    await this.refreshLibrary();
+  }
+
+  // ---------------------------------------------------------------- dialogs
+
+  openDialog(dialog: Dialog): void {
+    this.dialog = dialog;
+    this.emit();
+  }
+
+  closeDialog(): void {
+    if (!this.dialog) return;
+    this.dialog = null;
+    this.emit();
+    this.updateIfReady();
+  }
+
+  /** Renames a score on the list, or the open score when there is no entry. */
+  showRename(entry: Entry | null): void {
+    if (!entry && !this.score) return;
+    this.stage?.finishInput();
+    this.openDialog({ kind: 'rename', entry });
+  }
+
+  rename(name: string): void {
+    if (this.dialog?.kind !== 'rename') return;
+    const { entry } = this.dialog;
+    this.closeDialog();
+    if (entry) {
+      if (name !== entry.name) void renameScore(entry.id, name).then(() => this.refreshLibrary());
+      return;
+    }
+    if (!this.score || name === this.score.name) return;
+    this.history.exec(this.score, { type: 'rename', before: this.score.name, after: name });
+    this.changed();
+    this.stage?.redrawStaff();
+  }
+
+  // ---------------------------------------------------------------- Google
+
+  connectGoogle(): void {
+    void this.auth.connect();
+  }
+
+  signOut(): void {
+    this.auth.signOut();
+  }
+
+  syncNow(): void {
+    this.sync.request();
+  }
+
+  // ---------------------------------------------------------------- browser events
+
+  /** The page became hidden. iPad Safari may stop the page now, with no unload event. */
+  hidden(): void {
+    this.stage?.finishInput();
+    void this.saver.flush();
+  }
+
+  visible(): void {
+    this.authChanged();
+    this.sync.request();
+  }
+
+  /** Desktop keyboard shortcuts. */
+  key(e: KeyboardEvent): void {
+    if (isField(e.target)) return;
+    if (this.dialog) {
+      if (e.key === 'Escape') this.closeDialog();
+      return;
+    }
+    if (this.screen !== 'editor') return;
+    const mod = e.metaKey || e.ctrlKey;
+    const key = e.key.toLowerCase();
+    if (mod && key === 'z') {
+      e.preventDefault();
+      if (e.shiftKey) this.redo();
+      else this.undo();
+    } else if (mod && key === 'y') {
+      e.preventDefault();
+      this.redo();
+    } else if (mod && key === 's') {
+      e.preventDefault();
+      void this.exportOpenScore();
+    } else if (!mod && (e.key === 'ArrowLeft' || e.key === 'PageUp')) {
+      this.showPage(this.pageIndex - 1);
+    } else if (!mod && (e.key === 'ArrowRight' || e.key === 'PageDown')) {
+      this.showPage(this.pageIndex + 1);
+    }
+  }
+}

@@ -1,0 +1,19 @@
+import type { ReactNode } from 'react';
+
+const icon = (body: ReactNode) => <svg viewBox="0 0 24 24" aria-hidden="true">{body}</svg>;
+const pen = (width: number) => icon(<path strokeWidth={width} d="M4 16c3-9 5-9 7-3s4 5 9-5" />);
+
+export const Icons = {
+  menu: icon(<path d="M4 7h16M4 12h16M4 17h16" />),
+  pens: [pen(1.1), pen(2.3), pen(3.8)],
+  eraser: icon(<><path d="M14.5 4.5l5 5-9 9h-4L3.5 15.5z" /><path d="M9 10l5 5" /><path d="M10.5 18.5H20" /></>),
+  undo: icon(<><path d="M8 5L3 10l5 5" /><path d="M3 10h11a5 5 0 0 1 0 10h-3" /></>),
+  redo: icon(<><path d="M16 5l5 5-5 5" /><path d="M21 10H10a5 5 0 0 0 0 10h3" /></>),
+  prev: icon(<path d="M15 5l-7 7 7 7" />),
+  next: icon(<path d="M9 5l7 7-7 7" />),
+  addPage: icon(<><path d="M6 3h8l4 4v14H6z" /><path d="M12 10.5v6M9 13.5h6" /></>),
+  qr: icon(<><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><path d="M14 14h2v2M20 14v2M14 20h2M18 18h2v2" /></>),
+  sync: icon(<><path d="M20 11a8 8 0 0 0-14.3-4.9L4 8" /><path d="M4 4v4h4" /><path d="M4 13a8 8 0 0 0 14.3 4.9L20 16" /><path d="M20 20v-4h-4" /></>),
+  person: icon(<><circle cx="12" cy="8.5" r="3.5" /><path d="M5 20c1.2-3.6 3.8-5.4 7-5.4s5.8 1.8 7 5.4" /></>),
+  signOut: icon(<><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4" /><path d="M10 8l-4 4 4 4M6 12h10" /></>),
+};

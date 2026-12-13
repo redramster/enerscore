@@ -71,12 +71,14 @@ export async function requestToken(hint: string | null): Promise<Granted> {
 
 /** Reads the name and email of the signed-in account from Drive. */
 export async function fetchAccount(token: string): Promise<Account> {
-  const response = await fetch('https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress)', {
+  const response = await fetch('https://www.googleapis.com/drive/v3/about?fields=user(displayName,emailAddress,photoLink)', {
     headers: { Authorization: `Bearer ${token}` },
   });
   const body = await response.json().catch(() => null);
   if (!response.ok) throw new Error(`Google Drive did not answer (${response.status}). ${body?.error?.message ?? ''}`.trim());
-  return { name: String(body?.user?.displayName ?? ''), email: String(body?.user?.emailAddress ?? '') };
+  const account: Account = { name: String(body?.user?.displayName ?? ''), email: String(body?.user?.emailAddress ?? '') };
+  if (typeof body?.user?.photoLink === 'string') account.picture = body.user.photoLink;
+  return account;
 }
 
 export function revoke(token: string): void {

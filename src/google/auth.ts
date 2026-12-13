@@ -1,4 +1,4 @@
-export type Account = { name: string; email: string };
+export type Account = { name: string; email: string; /** Address of the account photo. */ picture?: string };
 export type Granted = { token: string; expiresInSec: number };
 
 /** The user closed the Google window. It is not an error to report. */
@@ -48,6 +48,7 @@ export class GoogleAuth {
       const saved = JSON.parse(deps.recall() ?? 'null');
       if (saved && typeof saved.email === 'string') {
         this.account = { name: String(saved.name ?? ''), email: saved.email };
+        if (typeof saved.picture === 'string') this.account.picture = saved.picture;
         if (typeof saved.token === 'string' && typeof saved.until === 'number') this.granted = { token: saved.token, until: saved.until };
       }
     } catch {

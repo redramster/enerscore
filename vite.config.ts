@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
@@ -66,13 +67,13 @@ export default defineConfig(({ command }) => {
     // GitHub Pages serves the site under /enerscore/.
     base: command === 'build' ? '/enerscore/' : '/',
     server: { host: true, port: PORT, strictPort: true },
-    plugins: [offline()],
+    plugins: [react(), offline()],
     define: {
       // The address an iPad on the same Wi-Fi can reach during development. On the
       // computer itself the page address is localhost, which the iPad cannot open.
       __VERSION__: JSON.stringify(command === 'serve' ? 'dev' : version()),
       __DEV_ADDRESS__: JSON.stringify(host ? `http://${host}:${PORT}/` : ''),
     },
-    test: { environment: 'node', include: ['src/**/*.test.ts'] },
+    test: { environment: 'node', include: ['src/**/*.test.ts', 'src/**/*.test.tsx'] },
   };
 });
