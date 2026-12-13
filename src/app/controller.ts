@@ -12,7 +12,7 @@ import { recognizeRest, restStrokes } from '../rests';
 import { recognizeSign, signStrokes } from '../signs';
 import { changeSymbol, findSymbolAt } from '../symbols';
 import { stemFor } from '../stems';
-import { chordStrokes, findChordAt, nextSuffix, placedChords, setSuffix, type PlacedChord } from '../chords';
+import { chordStrokes, findChordAt, nextSuffix, placedChords, setAccidental, setSuffix, type Accidental, type PlacedChord } from '../chords';
 import { readLetter } from '../letters';
 import type { Stroke } from '../model';
 import type { Paper } from '../pdf';
@@ -347,10 +347,26 @@ export class AppController {
     this.closeDialog();
     if (!s || d?.kind !== 'chordVariations') return;
     const strokes = s.pages[d.page].strokes;
-    const chord = placedChords(strokes).find(c => c.start === d.chord.start && c.root === d.chord.root && c.suffix === d.chord.suffix);
+    const chord = placedChords(strokes).find(c => c.start === d.chord.start && c.root === d.chord.root);
     if (!chord || chord.suffix === suffix) return;
     this.history.exec(s, { type: 'change', page: d.page, before: strokes.slice(), after: setSuffix(strokes, chord, suffix) });
     // The canvas draws again by itself only after pen input. This change comes from the menu.
+    this.stage?.redrawInk();
+    this.changed();
+  }
+
+  /** The flat or sharp in the variations menu. The menu stays open, so a variation can follow. */
+  setChordAccidental(accidental: Accidental): void {
+    const d = this.dialog;
+    const s = this.score;
+    if (!s || d?.kind !== 'chordVariations') return;
+    const strokes = s.pages[d.page].strokes;
+    const chord = placedChords(strokes).find(c => c.start === d.chord.start && c.root === d.chord.root);
+    if (!chord || (chord.accidental ?? '') === accidental) return;
+    const after = setAccidental(strokes, chord, accidental);
+    this.history.exec(s, { type: 'change', page: d.page, before: strokes.slice(), after });
+    const changed = placedChords(after).find(c => c.start === chord.start);
+    this.dialog = changed ? { ...d, chord: changed } : null;
     this.stage?.redrawInk();
     this.changed();
   }

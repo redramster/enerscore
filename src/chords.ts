@@ -9,6 +9,9 @@ import { textStrokes, textWidth } from './glyphs';
 
 export type Root = 'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G';
 export const ROOTS: Root[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+/** A flat or sharp on the root, as in B♭ or F♯. "" is none. */
+export type Accidental = '' | '♭' | '♯';
+export const ACCIDENTALS: Accidental[] = ['', '♭', '♯'];
 
 /** A tap on the letter goes major, minor, seventh, minor seventh, and back. */
 const CYCLE = ['', 'm', '7', 'm7'];
@@ -26,14 +29,24 @@ const SUFFIX_SIZE = 0.72 * ROOT_SIZE;
 const ROOT_LINE = 0.45;
 const SUFFIX_LINE = 0.32;
 const GAP = 0.08 * ROOT_SIZE;
+/** The flat or sharp is smaller than the letter and sits high, beside its top. */
+const ACC_SIZE = 0.62 * ROOT_SIZE;
+const ACC_RAISE = 0.34 * ROOT_SIZE;
 
 export interface Chord {
   root: Root;
+  accidental?: Accidental;
   suffix: string;
 }
 
 export function chordName(c: Chord): string {
-  return c.root + c.suffix;
+  return c.root + (c.accidental ?? '') + c.suffix;
+}
+
+/** The width of the root letter with its flat or sharp. */
+function rootWidth(c: Chord): number {
+  const letter = textWidth(c.root) * ROOT_SIZE;
+  return c.accidental ? letter + GAP / 2 + textWidth(c.accidental) * ACC_SIZE : letter;
 }
 
 /** The suffix after a tap on the letter. A suffix outside the cycle goes back to major. */
@@ -44,10 +57,10 @@ export function nextSuffix(suffix: string): string {
 
 /** The strokes of a chord whose root starts at x, with its baseline at y. */
 export function chordStrokes(c: Chord, x: number, y: number): Stroke[] {
-  const root = textStrokes(c.root, x, y, ROOT_SIZE, ROOT_LINE);
-  if (!c.suffix) return root;
-  const sx = x + textWidth(c.root) * ROOT_SIZE + GAP;
-  return [...root, ...textStrokes(c.suffix, sx, y, SUFFIX_SIZE, SUFFIX_LINE)];
+  const out = textStrokes(c.root, x, y, ROOT_SIZE, ROOT_LINE);
+  if (c.accidental) out.push(...textStrokes(c.accidental, x + textWidth(c.root) * ROOT_SIZE + GAP / 2, y - ACC_RAISE, ACC_SIZE, SUFFIX_LINE));
+  if (c.suffix) out.push(...textStrokes(c.suffix, x + rootWidth(c) + GAP, y, SUFFIX_SIZE, SUFFIX_LINE));
+  return out;
 }
 
 /** The size of a chord's letter on the page, for placing a chord where it was written. */
@@ -85,16 +98,18 @@ export function placedChords(strokes: Stroke[]): PlacedChord[] {
       const y = round(strokes[i].points[1] - model[0].points[1]);
       let found: Chord | null = null;
       let count = 0;
-      for (const suffix of ALL_SUFFIXES) {
-        const shape = chordStrokes({ root, suffix }, x, y);
-        if (shape.length <= count || i + shape.length > strokes.length) continue;
-        if (shape.every((s, k) => same(strokes[i + k], s))) {
-          found = { root, suffix };
-          count = shape.length;
+      for (const accidental of ACCIDENTALS) {
+        for (const suffix of ALL_SUFFIXES) {
+          const shape = chordStrokes({ root, accidental, suffix }, x, y);
+          if (shape.length <= count || i + shape.length > strokes.length) continue;
+          if (shape.every((s, k) => same(strokes[i + k], s))) {
+            found = { root, accidental, suffix };
+            count = shape.length;
+          }
         }
       }
       if (found) {
-        const rootRight = x + textWidth(root) * ROOT_SIZE;
+        const rootRight = x + rootWidth(found);
         const right = found.suffix ? rootRight + GAP + textWidth(found.suffix) * SUFFIX_SIZE : rootRight;
         out.push({ ...found, x, y, start: i, count, rootRight, top: y - ROOT_SIZE, bottom: y + 0.2 * ROOT_SIZE, right });
         i += count - 1;
@@ -118,7 +133,16 @@ export function findChordAt(strokes: Stroke[], tx: number, ty: number): ChordTap
 
 /** The page's strokes with the chord's suffix changed, in the same place in the list. */
 export function setSuffix(strokes: Stroke[], c: PlacedChord, suffix: string): Stroke[] {
+  return replaceChord(strokes, c, { root: c.root, accidental: c.accidental, suffix });
+}
+
+/** The page's strokes with the chord's flat or sharp changed, in the same place in the list. */
+export function setAccidental(strokes: Stroke[], c: PlacedChord, accidental: Accidental): Stroke[] {
+  return replaceChord(strokes, c, { root: c.root, accidental, suffix: c.suffix });
+}
+
+function replaceChord(strokes: Stroke[], c: PlacedChord, next: Chord): Stroke[] {
   const result = strokes.slice();
-  result.splice(c.start, c.count, ...chordStrokes({ root: c.root, suffix }, c.x, c.y));
+  result.splice(c.start, c.count, ...chordStrokes(next, c.x, c.y));
   return result;
 }

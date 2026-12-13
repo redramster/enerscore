@@ -218,3 +218,7 @@ input.invalid { border-color: #c0392b; }
 .numbers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 12px; }
 .numbers button { height: 44px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font: inherit; font-weight: 600; cursor: pointer; }
 .numbers button.on { background: #1f1f1d; color: #fff; border-color: #1f1f1d; }
+.segmented { display: flex; gap: 0; margin-top: 12px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.segmented button { flex: 1; height: 40px; border: 0; border-right: 1px solid var(--line); background: var(--panel); font: inherit; font-weight: 600; cursor: pointer; }
+.segmented button:last-child { border-right: 0; }
+.segmented button.on { background: #1f1f1d; color: #fff; }

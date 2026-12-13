@@ -1,6 +1,7 @@
 /**
  * Placed signs and rests: finds the one under a tap and changes it to the next kind.
- * A sharp and a flat swap. A rest goes quarter, eighth, sixteenth, half, and back.
+ * A sign goes flat, sharp, natural, and back. A rest goes quarter, eighth, sixteenth,
+ * half, and back.
  * They are found by their exact shape, so the file format stays plain strokes.
  */
 import { STAVE_SPACE as S } from './layout';
@@ -8,20 +9,29 @@ import type { Stroke } from './model';
 import { restStrokes } from './rests';
 import { signStrokes } from './signs';
 
-export type SymbolKind = 'sharp' | 'flat' | 'quarter' | 'eighth' | 'sixteenth' | 'half';
+export type SymbolKind = 'sharp' | 'flat' | 'natural' | 'quarter' | 'eighth' | 'sixteenth' | 'half';
 
 const SHAPES: Record<SymbolKind, (x: number, y: number) => Stroke[]> = {
   sharp: (x, y) => signStrokes('sharp', x, y),
   flat: (x, y) => signStrokes('flat', x, y),
+  natural: (x, y) => signStrokes('natural', x, y),
   quarter: (x, y) => restStrokes('quarter', x, y),
   eighth: (x, y) => restStrokes('eighth', x, y),
   sixteenth: (x, y) => restStrokes('sixteenth', x, y),
   half: (x, y) => restStrokes('half', x, y),
 };
 const KINDS = Object.keys(SHAPES) as SymbolKind[];
-const NEXT: Record<SymbolKind, SymbolKind> = { sharp: 'flat', flat: 'sharp', quarter: 'eighth', eighth: 'sixteenth', sixteenth: 'half', half: 'quarter' };
-/** A flat is placed by its stem and a sharp by its center, so a swap moves the anchor. */
-const SHIFT: Partial<Record<SymbolKind, number>> = { sharp: -0.35 * S, flat: 0.35 * S };
+const NEXT: Record<SymbolKind, SymbolKind> = {
+  flat: 'sharp',
+  sharp: 'natural',
+  natural: 'flat',
+  quarter: 'eighth',
+  eighth: 'sixteenth',
+  sixteenth: 'half',
+  half: 'quarter',
+};
+/** A flat is placed by its stem, a sharp and a natural by their center, so a change to or from a flat moves the anchor. */
+const SHIFT: Partial<Record<SymbolKind, number>> = { flat: 0.35 * S, natural: -0.35 * S };
 
 /** The score file keeps points to 0.01 mm. */
 const SAME = 0.02;

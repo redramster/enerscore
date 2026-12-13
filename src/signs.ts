@@ -7,10 +7,10 @@ import { STAVE_SPACE as S } from './layout';
 import type { Stroke } from './model';
 import { angleAt, boxOf, corners, cubic, pointsOf, type Pt } from './shape';
 
-export type SignKind = 'sharp' | 'flat';
+export type SignKind = 'sharp' | 'flat' | 'natural';
 export interface Sign {
   kind: SignKind;
-  /** Sharp: its center. Flat: the stem, at the middle of the bowl. Both sit on the pitch. */
+  /** Sharp and natural: the center. Flat: the stem, at the middle of the bowl. All sit on the pitch. */
   x: number;
   y: number;
 }
@@ -106,6 +106,16 @@ const FLAT_BOWL = 0.5;
 
 /** The printed shape of a sign, at standard size. */
 export function signStrokes(kind: SignKind, x: number, y: number): Stroke[] {
+  if (kind === 'natural') {
+    // The left line goes up, the right line goes down, and two bars join them.
+    const bar = (yc: number): Stroke => ({ width: SHARP_BAR, points: [x - 0.35 * S, yc + 0.12 * S, x + 0.35 * S, yc - 0.12 * S] });
+    return [
+      { width: THIN, points: [x - 0.35 * S, y - 1.4 * S, x - 0.35 * S, y + 0.55 * S] },
+      { width: THIN, points: [x + 0.35 * S, y - 0.55 * S, x + 0.35 * S, y + 1.4 * S] },
+      bar(y - 0.4 * S),
+      bar(y + 0.4 * S),
+    ];
+  }
   if (kind === 'sharp') {
     // As in print, the right upright sits a little higher and the bars rise to the right.
     const bar = (yc: number): Stroke => ({ width: SHARP_BAR, points: [x - 0.6 * S, yc + 0.2 * S, x + 0.6 * S, yc - 0.2 * S] });

@@ -35,17 +35,31 @@ describe('findSymbolAt', () => {
 });
 
 describe('changeSymbol', () => {
-  it('swaps a sharp and a flat on the same pitch', () => {
-    const strokes = [other, ...signStrokes('sharp', X, Y), other];
-    const flat = changeSymbol(strokes, findSymbolAt(strokes, X, Y)!);
-    expect(flat[0]).toBe(other);
-    expect(flat[flat.length - 1]).toBe(other);
-    const f = findSymbolAt(flat, X, Y)!;
-    expect(f.kind).toBe('flat');
-    expect(f.y).toBeCloseTo(Y, 5);
-    const back = changeSymbol(flat, f);
-    expect(findSymbolAt(back, X, Y)).toMatchObject({ kind: 'sharp' });
-    expect(back).toEqual(strokes);
+  it('goes flat, sharp, natural and back to flat, on the same pitch', () => {
+    const strokes = [other, ...signStrokes('flat', X, Y), other];
+    let now = strokes;
+    const seen: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      now = changeSymbol(now, findSymbolAt(now, X + 0.3, Y)!);
+      const s = findSymbolAt(now, X + 0.3, Y)!;
+      seen.push(s.kind);
+      expect(s.y).toBeCloseTo(Y, 5);
+    }
+    expect(seen).toEqual(['sharp', 'natural', 'flat']);
+    expect(now[0]).toBe(other);
+    expect(now[now.length - 1]).toBe(other);
+    expect(now).toEqual(strokes);
+  });
+
+  it('draws a natural: two upright lines, offset, and two bars that rise to the right', () => {
+    const [left, right, bar1, bar2] = signStrokes('natural', X, Y);
+    expect(left.points[0]).toBeLessThan(X);
+    expect(right.points[0]).toBeGreaterThan(X);
+    expect(Math.min(left.points[1], left.points[3])).toBeLessThan(Math.min(right.points[1], right.points[3]));   // the left line starts higher
+    for (const b of [bar1, bar2]) {
+      expect(b.width).toBeGreaterThan(left.width);
+      expect(b.points[3]).toBeLessThan(b.points[1]);
+    }
   });
 
   it('goes quarter, eighth, sixteenth, half and back to quarter', () => {

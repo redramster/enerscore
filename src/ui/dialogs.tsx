@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { RowAction } from '../app/controller';
-import { MENU_SUFFIXES } from '../chords';
+import { ACCIDENTALS, MENU_SUFFIXES, type Accidental } from '../chords';
 import type { Entry } from '../library';
 import { DEFAULT_BARS, MAX_BARS, MIN_BARS, type Arrangement } from '../model';
 import type { Paper } from '../pdf';
@@ -201,15 +201,39 @@ export function RemovePageDialog({ page, onRemove, onCancel }: { page: number; o
   );
 }
 
-export function ChordVariationsDialog({ root, current, onPick, onCancel }: { root: string; current: string; onPick(suffix: string): void; onCancel(): void }) {
+const ACCIDENTAL_LABELS: Record<Accidental, string> = { '': 'None', '♭': '♭ Flat', '♯': '♯ Sharp' };
+
+export function ChordVariationsDialog({
+  root,
+  accidental,
+  current,
+  onAccidental,
+  onPick,
+  onCancel,
+}: {
+  root: string;
+  accidental: Accidental;
+  current: string;
+  onAccidental(a: Accidental): void;
+  onPick(suffix: string): void;
+  onCancel(): void;
+}) {
+  const name = root + accidental;
   return (
     <Overlay onClose={onCancel}>
       <div className="card">
-        <h2>{root + current}</h2>
+        <h2>{name + current}</h2>
+        <div className="segmented" role="radiogroup" aria-label="Flat or sharp">
+          {ACCIDENTALS.map(a => (
+            <button key={a || 'none'} type="button" role="radio" aria-checked={a === accidental} className={a === accidental ? 'on' : undefined} onClick={() => onAccidental(a)}>
+              {ACCIDENTAL_LABELS[a]}
+            </button>
+          ))}
+        </div>
         <div className="numbers">
           {MENU_SUFFIXES.map(s => (
             <button key={s} type="button" className={s === current ? 'on' : undefined} onClick={() => onPick(s)}>
-              {root + s}
+              {name + s}
             </button>
           ))}
         </div>

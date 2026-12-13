@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chordStrokes, findChordAt, MENU_SUFFIXES, nextSuffix, placedChords, ROOTS, setSuffix } from './chords';
+import { ACCIDENTALS, chordStrokes, findChordAt, MENU_SUFFIXES, nextSuffix, placedChords, ROOTS, setAccidental, setSuffix } from './chords';
 import { hasGlyph } from './glyphs';
 import { createScore, parseScore, serializeScore, type Stroke } from './model';
 
@@ -16,11 +16,13 @@ describe('the chord font', () => {
 describe('placedChords', () => {
   it('finds every root with every suffix, and where its strokes are', () => {
     for (const root of ROOTS) {
-      for (const suffix of MENU_SUFFIXES) {
-        const strokes = [other, ...chordStrokes({ root, suffix }, X, Y), other];
-        const [c, ...rest] = placedChords(strokes);
-        expect(rest).toEqual([]);
-        expect(c).toMatchObject({ root, suffix, start: 1, count: strokes.length - 2 });
+      for (const accidental of ACCIDENTALS) {
+        for (const suffix of MENU_SUFFIXES) {
+          const strokes = [other, ...chordStrokes({ root, accidental, suffix }, X, Y), other];
+          const [c, ...rest] = placedChords(strokes);
+          expect(rest).toEqual([]);
+          expect(c).toMatchObject({ root, accidental, suffix, start: 1, count: strokes.length - 2 });
+        }
       }
     }
   });
@@ -66,5 +68,26 @@ describe('tap on a chord', () => {
     expect(after[0]).toBe(other);
     expect(after[after.length - 1]).toBe(other);
     expect(placedChords(after)).toMatchObject([{ root: 'A', suffix: 'm7', x: X, y: Y }]);
+  });
+});
+
+describe('flat and sharp on the root', () => {
+  it('sets, swaps and removes the flat or sharp, and keeps the suffix', () => {
+    const strokes = chordStrokes({ root: 'B', suffix: 'm7' }, X, Y);
+    const flat = setAccidental(strokes, placedChords(strokes)[0], '♭');
+    expect(placedChords(flat)).toMatchObject([{ root: 'B', accidental: '♭', suffix: 'm7', x: X, y: Y }]);
+    const sharp = setAccidental(flat, placedChords(flat)[0], '♯');
+    expect(placedChords(sharp)).toMatchObject([{ accidental: '♯', suffix: 'm7' }]);
+    const none = setAccidental(sharp, placedChords(sharp)[0], '');
+    expect(none).toEqual(strokes);
+  });
+
+  it('counts as part of the letter for a tap', () => {
+    const strokes = chordStrokes({ root: 'E', accidental: '♭', suffix: '7' }, X, Y);
+    const [c] = placedChords(strokes);
+    const letterOnly = placedChords(chordStrokes({ root: 'E', suffix: '7' }, X, Y))[0];
+    expect(c.rootRight).toBeGreaterThan(letterOnly.rootRight);
+    expect(findChordAt(strokes, c.rootRight - 0.5, Y - 3)).toMatchObject({ on: 'root' });
+    expect(findChordAt(strokes, c.rootRight + 2, Y - 1)).toMatchObject({ on: 'suffix' });
   });
 });

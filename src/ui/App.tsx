@@ -53,7 +53,16 @@ function Dialogs() {
     case 'qr':
       return <QrDialog onClose={close} />;
     case 'chordVariations':
-      return <ChordVariationsDialog root={dialog.chord.root} current={dialog.chord.suffix} onPick={suffix => app.setChordVariation(suffix)} onCancel={close} />;
+      return (
+        <ChordVariationsDialog
+          root={dialog.chord.root}
+          accidental={dialog.chord.accidental ?? ''}
+          current={dialog.chord.suffix}
+          onAccidental={a => app.setChordAccidental(a)}
+          onPick={suffix => app.setChordVariation(suffix)}
+          onCancel={close}
+        />
+      );
     case 'removePage':
       return <RemovePageDialog page={view.pageIndex + 1} onRemove={() => app.removePage()} onCancel={close} />;
     default:
