@@ -40,18 +40,34 @@ function same(a: Stroke, b: Stroke): boolean {
   return a.width === b.width && a.points.length === b.points.length && a.points.every((v, i) => Math.abs(v - b.points[i]) <= SAME);
 }
 
-/** The placed stem under a tap, with its flags, or null. */
-export function findStemAt(strokes: Stroke[], tx: number, ty: number): PlacedStem | null {
-  let best: PlacedStem | null = null;
-  let bestGap = Infinity;
+export interface Stem {
+  index: number;
+  x: number;
+  joinY: number;
+  tipY: number;
+  up: boolean;
+}
+
+/** The stems that the app placed on a page, found by their exact shape. */
+export function placedStems(strokes: Stroke[]): Stem[] {
+  const out: Stem[] = [];
   strokes.forEach((s, index) => {
     if (s.width !== STEM_WIDTH || s.points.length !== 4) return;
     // A stem runs from where it joins the head to its tip.
     const [x, joinY, x2, tipY] = s.points;
     if (Math.abs(x - x2) > SAME || Math.abs(Math.abs(tipY - joinY) - STEM_LENGTH) > 2 * SAME) return;
+    out.push({ index, x, joinY, tipY, up: tipY < joinY });
+  });
+  return out;
+}
+
+/** The placed stem under a tap, with its flags, or null. */
+export function findStemAt(strokes: Stroke[], tx: number, ty: number): PlacedStem | null {
+  let best: PlacedStem | null = null;
+  let bestGap = Infinity;
+  for (const { index, x, joinY, tipY, up } of placedStems(strokes)) {
     const gap = Math.abs(tx - x);
-    if (gap > HIT || ty < Math.min(joinY, tipY) - 0.5 || ty > Math.max(joinY, tipY) + 0.5 || gap >= bestGap) return;
-    const up = tipY < joinY;
+    if (gap > HIT || ty < Math.min(joinY, tipY) - 0.5 || ty > Math.max(joinY, tipY) + 0.5 || gap >= bestGap) continue;
     const flagIndexes: number[] = [];
     for (let k = 0; k < 2; k++) {
       const want = flagStroke(up, x, tipY, k);
@@ -61,7 +77,7 @@ export function findStemAt(strokes: Stroke[], tx: number, ty: number): PlacedSte
     }
     best = { index, x, tipY, up, flags: flagIndexes.length, flagIndexes };
     bestGap = gap;
-  });
+  }
   return best;
 }
 

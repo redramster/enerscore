@@ -5,6 +5,7 @@ import { History, pageToShow, type Command } from '../history';
 import { addScore, deleteScore, duplicateScore, listScores, loadScore, markExported, renameScore, saveScore, type Entry } from '../library';
 import { createScore, fileName, PEN_WIDTHS, serializeScore, type Arrangement, type Score } from '../model';
 import { changeNote, findNoteAt, kindForTaps, noteStrokes } from '../notes';
+import { beamFor } from '../beams';
 import { changeFlags, findStemAt } from '../flags';
 import { recognizeRest, restStrokes } from '../rests';
 import { recognizeSign, signStrokes } from '../signs';
@@ -148,11 +149,13 @@ export class AppController {
       tool: () => (this.toolKind === 'pen' ? { kind: 'pen', width: PEN_WIDTHS[this.penIndex] } : { kind: 'eraser' }),
       strokeDone: drawn => {
         const page = this.pageIndex;
-        const stem = stemFor(drawn, this.score!.pages[page].strokes);
-        const sign = stem ? null : recognizeSign(drawn);
-        const rest = stem || sign ? null : recognizeRest(drawn);
+        const pageStrokes = this.score!.pages[page].strokes;
+        // The first shape that the stroke matches replaces it. Lines that join notes come first.
+        const line = stemFor(drawn, pageStrokes) ?? beamFor(drawn, pageStrokes);
+        const sign = line ? null : recognizeSign(drawn);
+        const rest = line || sign ? null : recognizeRest(drawn);
         const shape = sign ? signStrokes(sign.kind, sign.x, sign.y) : rest ? restStrokes('quarter', rest.x, rest.y) : null;
-        this.history.exec(this.score!, shape ? { type: 'addStrokes', page, strokes: shape } : { type: 'addStroke', page, stroke: stem ?? drawn });
+        this.history.exec(this.score!, shape ? { type: 'addStrokes', page, strokes: shape } : { type: 'addStroke', page, stroke: line ?? drawn });
         this.changed();
       },
       eraseDone: (before, after) => {
