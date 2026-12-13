@@ -21,7 +21,7 @@ describe('readScoreFile', () => {
 
   it('reads a compressed .mxl file', async () => {
     const zip = zipSync({ 'META-INF/container.xml': u8('<container><rootfiles><rootfile full-path="song.xml"/></rootfiles></container>'), 'song.xml': u8(XML) });
-    const s = await readScoreFile(new File([zip], 'song.mxl'));
+    const s = await readScoreFile(new File([new Uint8Array(zip)], 'song.mxl'));
     expect(s.name).toBe('Song');
   });
 });
