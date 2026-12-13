@@ -76,7 +76,9 @@ function Dialogs() {
           root={dialog.chord.root}
           accidental={dialog.chord.accidental ?? ''}
           current={dialog.chord.suffix}
+          bass={dialog.chord.bass}
           onAccidental={a => app.setChordAccidental(a)}
+          onBass={b => app.setChordBass(b)}
           onPick={suffix => app.setChordVariation(suffix)}
           onCancel={close}
         />

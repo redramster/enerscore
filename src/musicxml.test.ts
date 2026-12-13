@@ -6,6 +6,7 @@ import type { Stroke } from './model';
 import { readMusicXml, unzipMxl } from './musicxml';
 import { findHead } from './notes';
 import { placedStems } from './flags';
+import { chordName, placedChords } from './chords';
 
 const note = (step: string, octave: number, dur: number, type: string, extra = '') =>
   `<note><pitch><step>${step}</step>${extra.includes('<alter>') ? '' : ''}<octave>${octave}</octave></pitch><duration>${dur}</duration><type>${type}</type>${extra}</note>`;
@@ -124,5 +125,54 @@ describe('a piano part and a compressed file', () => {
   it('says so when the file is not MusicXML', () => {
     expect(() => readMusicXml('<html></html>', 'x')).toThrow(/MusicXML/);
     expect(() => readMusicXml('not xml', 'x')).toThrow(/MusicXML/);
+  });
+});
+
+describe('chord names (harmony)', () => {
+  const harmony = (root: string, kind: string, extra = '') => `<harmony><root><root-step>${root[0]}</root-step>${root[1] === 'b' ? '<root-alter>-1</root-alter>' : root[1] === '#' ? '<root-alter>1</root-alter>' : ''}</root>${kind}${extra}</harmony>`;
+  const kind = (value: string, text?: string) => `<kind${text !== undefined ? ` text="${text}"` : ''}>${value}</kind>`;
+  const XML = `<score-partwise><part id="P1">
+    <measure number="1"><attributes><divisions>1</divisions><time><beats>4</beats><beat-type>4</beat-type></time></attributes>
+      ${harmony('C', kind('major'))}
+      <note><pitch><step>E</step><octave>4</octave></pitch><duration>2</duration><type>half</type></note>
+      ${harmony('Ab', kind('minor-seventh'))}
+      <note><pitch><step>C</step><octave>5</octave></pitch><duration>2</duration><type>half</type></note>
+    </measure>
+    <measure number="2">
+      ${harmony('G', kind('dominant'), '<bass><bass-step>B</bass-step></bass>')}
+      ${harmony('F#', kind('half-diminished'), '<offset>1</offset>')}
+      ${harmony('D', kind('dominant'), '<degree><degree-value>9</degree-value><degree-alter>-1</degree-alter><degree-type>add</degree-type></degree><degree><degree-value>11</degree-value><degree-alter>1</degree-alter><degree-type>add</degree-type></degree><offset>2</offset>')}
+      ${harmony('E', kind('major-seventh', 'Δ7'), '<offset>3</offset>')}
+      <note><rest measure="yes"/><duration>4</duration></note>
+    </measure>
+    <measure number="3">
+      ${harmony('B', kind('minor-seventh', 'm7b5'))}
+      ${harmony('C', kind('dominant-13th'), '<degree><degree-value>11</degree-value><degree-alter>1</degree-alter><degree-type>alter</degree-type></degree><offset>1</offset>')}
+      ${harmony('A', kind('suspended-fourth'), '<offset>2</offset>')}
+      ${harmony('E', kind('none'), '<offset>3</offset>')}
+      <note><rest measure="yes"/><duration>4</duration></note>
+    </measure>
+  </part></score-partwise>`;
+  const score = readMusicXml(XML, 'lead-sheet');
+  const strokes = score.pages[0].strokes;
+  const chords = placedChords(strokes);
+  const sys = layout(score, 0).systems[0];
+
+  it('writes each chord name in the chord font, so the chords tool can change it', () => {
+    expect(chords.map(chordName)).toEqual(['C', 'A♭m7', 'G7/B', 'F♯m7♭5', 'D7♭9♯11', 'EΔ7', 'Bm7♭5', 'C13♯11', 'Asus4']);
+  });
+
+  it('places a chord above the top stave, at the beat where it falls', () => {
+    const [c, ab, g, fs] = chords;
+    for (const ch of chords) expect(ch.y).toBeLessThan(sys.top - 1);
+    // Clear of the highest ink under it (the C5 half note's stem in bar 1).
+    const notes = strokes.filter(s => ![0.45, 0.32, 0.4].includes(s.width)).flatMap(s => s.points.filter((_, i) => i % 2 === 1));
+    expect(chords[0].y).toBeLessThan(Math.min(...notes) - 1);
+    expect(new Set(chords.slice(0, 6).map(ch => ch.y)).size).toBe(1);   // one baseline for the line
+    const hs = heads(strokes);
+    expect(Math.abs(c.x - hs[0].x)).toBeLessThan(2);   // over the first note
+    expect(Math.abs(ab.x - hs[1].x)).toBeLessThan(2);   // over the second
+    expect(g.x).toBeGreaterThan(sys.bars[1].x0);
+    expect(fs.x).toBeGreaterThan(g.x);
   });
 });

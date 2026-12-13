@@ -2,12 +2,15 @@
  * Reads a MusicXML file into a score. The first part of the file is read. Its measures
  * fill lines of four bars, line after line and page after page. Notes, rests, stems,
  * beams, flags, dots and accidentals become the same strokes that the pen tools make,
- * so a tap changes an imported note as it changes a drawn one. Key signatures, time
- * signatures, repeats and endings become line options. Ties, slurs, lyrics,
- * dynamics and text are not read.
+ * so a tap changes an imported note as it changes a drawn one. Chord names (harmony)
+ * become chord-font text above the stave, which the chords tool changes. Key
+ * signatures, time signatures, repeats and endings become line options. Ties, slurs,
+ * lyrics, dynamics and other text are not read.
  */
 import { strFromU8, unzipSync } from 'fflate';
+import { chordStrokes, type Accidental, type Chord, type Root } from './chords';
 import { flagStroke } from './flags';
+import { hasGlyph } from './glyphs';
 import { layout, ledgerLines, STAVE_SPACE as S, type SystemLayout } from './layout';
 import { createScore, MAX_VOLTA, TIME_SIGNATURES, type BarOptions, type LineOptions, type Score, type Stroke } from './model';
 import { findHead, noteStrokes, type NoteKind } from './notes';
@@ -20,6 +23,8 @@ const BEAM_WIDTH = 0.5 * S;
 const BEAM_STEP = 0.75 * S;
 /** The shortest stem that a beam may leave. */
 const MIN_STEM = 2.5 * S;
+/** Space between the bottom of a chord name and the stave or the highest note under it. */
+const CHORD_GAP = 1.5 * S;
 
 /** The text of a MusicXML file inside a compressed .mxl file. */
 export function unzipMxl(bytes: Uint8Array): string {
@@ -49,6 +54,8 @@ interface XNote {
 interface XMeasure {
   length: number;
   notes: XNote[];
+  /** Chord names, at their onset in the measure. */
+  harmonies: { onset: number; chord: Chord }[];
   time: string | null;
   key: number;
   repeatStart: boolean;
@@ -91,6 +98,7 @@ function parse(xml: string): { title: string; measures: XMeasure[]; staves: numb
     let lastOnset = 0;
     let timeHere: string | null = null;
     const notes: XNote[] = [];
+    const harmonies: XMeasure['harmonies'] = [];
     let repeatStart = false;
     let repeatEnd = false;
     let stopVolta = false;
@@ -139,6 +147,9 @@ function parse(xml: string): { title: string; measures: XMeasure[]; staves: numb
           accidental: ACCIDENTALS[text(el, 'accidental')] ?? null,
           beam: beam?.textContent?.trim() ?? null,
         });
+      } else if (el.nodeName === 'harmony') {
+        const chord = readHarmony(el);
+        if (chord) harmonies.push({ onset: pos + num(el, 'offset', 0), chord });
       } else if (el.nodeName === 'backup') {
         pos -= num(el, 'duration', 0);
       } else if (el.nodeName === 'forward') {
@@ -157,10 +168,54 @@ function parse(xml: string): { title: string; measures: XMeasure[]; staves: numb
         }
       }
     }
-    measures.push({ length: Math.max(end, timeLength, 1), notes, time: timeHere, key, repeatStart, repeatEnd, volta });
+    measures.push({ length: Math.max(end, timeLength, 1), notes, harmonies, time: timeHere, key, repeatStart, repeatEnd, volta });
     if (stopVolta) volta = null;
   }
   return { title, measures, staves, bassOnly: staves === 1 && firstClef === 'F' };
+}
+
+/** MusicXML chord kinds, as the suffix of a chord name. */
+const KINDS: Record<string, string> = {
+  major: '', minor: 'm', augmented: 'aug', diminished: 'dim', dominant: '7', 'major-seventh': 'maj7', 'minor-seventh': 'm7',
+  'diminished-seventh': 'dim7', 'augmented-seventh': '7♯5', 'half-diminished': 'm7♭5', 'major-minor': 'm(maj7)',
+  'major-sixth': '6', 'minor-sixth': 'm6', 'dominant-ninth': '9', 'major-ninth': 'maj9', 'minor-ninth': 'm9',
+  'dominant-11th': '11', 'major-11th': 'maj11', 'minor-11th': 'm11', 'dominant-13th': '13', 'major-13th': 'maj13',
+  'minor-13th': 'm13', 'suspended-second': 'sus2', 'suspended-fourth': 'sus4', power: '5', pedal: '',
+};
+
+const accidentalOf = (alter: number): Accidental => (alter >= 1 ? '♯' : alter <= -1 ? '♭' : '');
+const signOf = (alter: number) => (alter >= 1 ? '♯' : alter <= -1 ? '♭' : '');
+
+/**
+ * A chord name from a harmony element. The file's own text for the kind is kept when
+ * the chord font can write it (so "Δ7" stays "Δ7"); otherwise the kind is named the
+ * usual way. Added and altered degrees follow, for example 7♭9♯11.
+ */
+function readHarmony(el: Element): Chord | null {
+  const rootEl = child(el, 'root');
+  const step = text(rootEl, 'root-step');
+  const kindEl = child(el, 'kind');
+  const kindValue = kindEl?.textContent?.trim() ?? 'major';
+  if (!'ABCDEFG'.includes(step) || !step || kindValue === 'none') return null;
+
+  const own = (kindEl?.getAttribute('text') ?? '').replace(/#/g, '♯').replace(/b(?=\d)/g, '♭');
+  const ownFits = kindEl?.hasAttribute('text') && [...own].every(c => hasGlyph(c) && !/[A-Z]/.test(c));
+  let suffix = ownFits ? own : (KINDS[kindValue] ?? '');
+  for (const d of Array.from(el.getElementsByTagName('degree'))) {
+    if (d.getAttribute('print-object') === 'no') continue;
+    const value = text(d, 'degree-value');
+    const alter = num(d, 'degree-alter', 0);
+    const type = text(d, 'degree-type');
+    if (type === 'subtract') suffix += `no${value}`;
+    else if (type === 'add' && !alter) suffix += `add${value}`;
+    else suffix += signOf(alter) + value;
+  }
+
+  const chord: Chord = { root: step as Root, accidental: accidentalOf(num(rootEl, 'root-alter', 0)), suffix };
+  const bassEl = child(el, 'bass');
+  const bassStep = text(bassEl, 'bass-step');
+  if (bassStep && 'ABCDEFG'.includes(bassStep)) chord.bass = { root: bassStep as Root, accidental: accidentalOf(num(bassEl, 'bass-alter', 0)) };
+  return chord;
 }
 
 /** The place of a pitch: steps above the bottom line of its stave (each step is half a space). */
@@ -243,12 +298,15 @@ function drawEvents(events: Event[], out: Stroke[]): void {
   }
 }
 
-function drawMeasure(score: Score, pageIndex: number, sys: SystemLayout, bar: number, m: XMeasure, bassOnly: boolean, out: Stroke[]): void {
+function drawMeasure(score: Score, pageIndex: number, sys: SystemLayout, bar: number, m: XMeasure, bassOnly: boolean, out: Stroke[], chords: { x: number; chord: Chord }[]): void {
   const b = sys.bars[bar];
   const left = b.x0 + 2.4 + 1.3;
   const width = b.x1 - b.x0 - 2.4 - 1.3 - 3.5;
   const xAt = (onset: number) => left + (onset / m.length) * width;
   const staveOf = (staff: number) => sys.staves[Math.min(bassOnly ? 1 : staff, sys.staves.length - 1)];
+
+  // Chord names are drawn later for the whole line, above its highest note.
+  for (const h of m.harmonies) chords.push({ x: xAt(h.onset) - 1.3, chord: h.chord });
 
   // Rests first.
   for (const n of m.notes.filter(n => n.rest)) {
@@ -320,7 +378,14 @@ export function readMusicXml(xml: string, name: string): Score {
     page.lines = lines;
 
     const sys = layout(score, pageIndex).systems[line];
-    group.forEach((m, bar) => drawMeasure(score, pageIndex, sys, bar, m, bassOnly, page.strokes));
+    const from = page.strokes.length;
+    const chords: { x: number; chord: Chord }[] = [];
+    group.forEach((m, bar) => drawMeasure(score, pageIndex, sys, bar, m, bassOnly, page.strokes, chords));
+    // One baseline for the line's chord names: clear of the stave, of an ending bracket, and of the highest note.
+    const lineInk = page.strokes.slice(from).flatMap(s => s.points.filter((_, i) => i % 2 === 1));
+    const highest = Math.min(sys.top, ...lineInk);
+    const baseline = Math.min(sys.top - CHORD_GAP - (sys.bars.some(x => x.volta !== null) ? 4.5 : 0), highest - CHORD_GAP);
+    for (const c of chords) page.strokes.push(...chordStrokes(c.chord, c.x, baseline));
     line++;
   }
   return score;

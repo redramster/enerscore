@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACCIDENTALS, chordStrokes, findChordAt, MENU_SUFFIXES, nextSuffix, placedChords, ROOTS, setAccidental, setSuffix } from './chords';
+import { ACCIDENTALS, chordName, chordStrokes, findChordAt, MENU_SUFFIXES, nextSuffix, placedChords, ROOTS, setAccidental, setBass, setSuffix } from './chords';
 import { hasGlyph } from './glyphs';
 import { createScore, parseScore, serializeScore, type Stroke } from './model';
 
@@ -89,5 +89,39 @@ describe('flat and sharp on the root', () => {
     expect(c.rootRight).toBeGreaterThan(letterOnly.rootRight);
     expect(findChordAt(strokes, c.rootRight - 0.5, Y - 3)).toMatchObject({ on: 'root' });
     expect(findChordAt(strokes, c.rootRight + 2, Y - 1)).toMatchObject({ on: 'suffix' });
+  });
+});
+
+describe('rare chord types and slash chords', () => {
+  it('finds a suffix outside the menu, written with the font', () => {
+    for (const suffix of ['13♯11', 'm(add9)', '7♭9♯5', '-7', 'Δ7', 'ø7', '°7', '+', 'no3', 'm11♭5']) {
+      const strokes = [other, ...chordStrokes({ root: 'G', suffix }, X, Y), other];
+      expect(placedChords(strokes)).toMatchObject([{ root: 'G', suffix, start: 1, count: strokes.length - 2 }]);
+    }
+  });
+
+  it('finds a slash chord, with flats and sharps on both letters', () => {
+    const c = { root: 'D' as const, accidental: '♭' as const, suffix: 'maj7', bass: { root: 'F' as const, accidental: '♯' as const } };
+    const strokes = [other, ...chordStrokes(c, X, Y), other];
+    const [p] = placedChords(strokes);
+    expect(chordName(p)).toBe('D♭maj7/F♯');
+    expect(p.count).toBe(strokes.length - 2);
+    expect(chordName(placedChords(chordStrokes({ root: 'C', suffix: '', bass: { root: 'G' } }, X, Y))[0])).toBe('C/G');
+    expect(chordName(placedChords(chordStrokes({ root: 'A', suffix: '6/9', bass: { root: 'E' } }, X, Y))[0])).toBe('A6/9/E');
+  });
+
+  it('sets and removes the bass, and keeps it when the suffix changes', () => {
+    const strokes = chordStrokes({ root: 'C', suffix: 'm7' }, X, Y);
+    const withBass = setBass(strokes, placedChords(strokes)[0], { root: 'B', accidental: '♭' });
+    expect(chordName(placedChords(withBass)[0])).toBe('Cm7/B♭');
+    const nine = setSuffix(withBass, placedChords(withBass)[0], '9');
+    expect(chordName(placedChords(nine)[0])).toBe('C9/B♭');
+    expect(setBass(nine, placedChords(nine)[0], null)).toEqual(chordStrokes({ root: 'C', suffix: '9' }, X, Y));
+  });
+
+  it('counts a tap on the bass as a tap after the letter', () => {
+    const strokes = chordStrokes({ root: 'C', suffix: '', bass: { root: 'G' } }, X, Y);
+    const [c] = placedChords(strokes);
+    expect(findChordAt(strokes, c.right - 1, Y - 1)).toMatchObject({ on: 'suffix' });
   });
 });

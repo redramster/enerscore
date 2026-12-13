@@ -14,7 +14,7 @@ import { recognizeRest, restStrokes } from '../rests';
 import { recognizeSign, signStrokes } from '../signs';
 import { changeSymbol, findSymbolAt } from '../symbols';
 import { stemFor } from '../stems';
-import { chordStrokes, findChordAt, nextSuffix, placedChords, setAccidental, setSuffix, type Accidental, type PlacedChord } from '../chords';
+import { chordStrokes, findChordAt, nextSuffix, placedChords, setAccidental, setBass, setSuffix, type Accidental, type Bass, type PlacedChord } from '../chords';
 import { readLetter } from '../letters';
 import type { Stroke } from '../model';
 import type { Paper } from '../pdf';
@@ -423,13 +423,26 @@ export class AppController {
 
   /** The flat or sharp in the variations menu. The menu stays open, so a variation can follow. */
   setChordAccidental(accidental: Accidental): void {
+    this.changeChordInMenu(chord => ((chord.accidental ?? '') === accidental ? null : strokes => setAccidental(strokes, chord, accidental)));
+  }
+
+  /** The bass note of a slash chord in the variations menu, or none. The menu stays open. */
+  setChordBass(bass: Bass | null): void {
+    this.changeChordInMenu(chord =>
+      (chord.bass?.root ?? null) === (bass?.root ?? null) && (chord.bass?.accidental ?? '') === (bass?.accidental ?? '') ? null : strokes => setBass(strokes, chord, bass),
+    );
+  }
+
+  /** A change from the variations menu that keeps it open, with the changed chord in it. */
+  private changeChordInMenu(change: (chord: PlacedChord) => ((strokes: Stroke[]) => Stroke[]) | null): void {
     const d = this.dialog;
     const s = this.score;
     if (!s || d?.kind !== 'chordVariations') return;
     const strokes = s.pages[d.page].strokes;
     const chord = placedChords(strokes).find(c => c.start === d.chord.start && c.root === d.chord.root);
-    if (!chord || (chord.accidental ?? '') === accidental) return;
-    const after = setAccidental(strokes, chord, accidental);
+    const apply = chord && change(chord);
+    if (!chord || !apply) return;
+    const after = apply(strokes);
     this.history.exec(s, { type: 'change', page: d.page, before: strokes.slice(), after });
     const changed = placedChords(after).find(c => c.start === chord.start);
     this.dialog = changed ? { ...d, chord: changed } : null;

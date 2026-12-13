@@ -252,3 +252,7 @@ input.invalid { border-color: #c0392b; }
 .barName { font-size: 13px; color: var(--muted); }
 .voltas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .keyName { min-width: 64px !important; }
+.bassRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
+.bassRow .label { font-size: 13px; color: var(--muted); margin-right: 4px; }
+.bassRow button { min-width: 40px; height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font: inherit; font-weight: 600; cursor: pointer; }
+.bassRow button.on { background: #1f1f1d; color: #fff; border-color: #1f1f1d; }

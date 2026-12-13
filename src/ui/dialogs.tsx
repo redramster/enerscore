@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { RowAction } from '../app/controller';
-import { ACCIDENTALS, MENU_SUFFIXES, type Accidental } from '../chords';
+import { ACCIDENTALS, MENU_SUFFIXES, ROOTS, type Accidental, type Bass } from '../chords';
 import type { Entry } from '../library';
 import { DEFAULT_BARS, MAX_BARS, MAX_VOLTA, MIN_BARS, TIME_SIGNATURES, type Arrangement, type BarOptions, type LineOptions } from '../model';
 import type { Paper } from '../pdf';
@@ -207,22 +207,27 @@ export function ChordVariationsDialog({
   root,
   accidental,
   current,
+  bass,
   onAccidental,
+  onBass,
   onPick,
   onCancel,
 }: {
   root: string;
   accidental: Accidental;
   current: string;
+  bass?: Bass;
   onAccidental(a: Accidental): void;
+  onBass(b: Bass | null): void;
   onPick(suffix: string): void;
   onCancel(): void;
 }) {
   const name = root + accidental;
+  const slash = bass ? `/${bass.root}${bass.accidental ?? ''}` : '';
   return (
     <Overlay onClose={onCancel}>
       <div className="card">
-        <h2>{name + current}</h2>
+        <h2>{name + current + slash}</h2>
         <div className="segmented" role="radiogroup" aria-label="Flat or sharp">
           {ACCIDENTALS.map(a => (
             <button key={a || 'none'} type="button" role="radio" aria-checked={a === accidental} className={a === accidental ? 'on' : undefined} onClick={() => onAccidental(a)}>
@@ -230,6 +235,26 @@ export function ChordVariationsDialog({
             </button>
           ))}
         </div>
+        <div className="bassRow" role="radiogroup" aria-label="Bass note">
+          <span className="label">Bass</span>
+          <button type="button" role="radio" aria-checked={!bass} className={!bass ? 'on' : undefined} onClick={() => onBass(null)}>
+            No bass
+          </button>
+          {ROOTS.map(r => (
+            <button key={r} type="button" role="radio" aria-checked={bass?.root === r} className={bass?.root === r ? 'on' : undefined} onClick={() => onBass({ root: r, accidental: bass?.accidental })}>
+              /{r}
+            </button>
+          ))}
+        </div>
+        {bass && (
+          <div className="segmented" role="radiogroup" aria-label="Bass flat or sharp">
+            {ACCIDENTALS.map(a => (
+              <button key={a || 'none'} type="button" role="radio" aria-checked={(bass.accidental ?? '') === a} className={(bass.accidental ?? '') === a ? 'on' : undefined} onClick={() => onBass({ root: bass.root, accidental: a })}>
+                {a ? `/${bass.root}${a}` : `/${bass.root}`}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="numbers">
           {MENU_SUFFIXES.map(s => (
             <button key={s} type="button" className={s === current ? 'on' : undefined} onClick={() => onPick(s)}>

@@ -54,7 +54,7 @@ describe('RemovePageDialog', () => {
 describe('ChordVariationsDialog', () => {
   it('lists the variations with the root, marks the current one, and picks one', () => {
     const onPick = vi.fn();
-    render(<ChordVariationsDialog root="C" accidental="" current="maj7" onAccidental={() => {}} onPick={onPick} onCancel={() => {}} />);
+    render(<ChordVariationsDialog root="C" accidental="" current="maj7" onAccidental={() => {}} onBass={() => {}} onPick={onPick} onCancel={() => {}} />);
     expect(screen.getByRole('heading').textContent).toBe('Cmaj7');
     expect(screen.getByRole('button', { name: 'Cmaj7' }).className).toBe('on');
     fireEvent.click(screen.getByRole('button', { name: 'C9' }));
@@ -68,8 +68,8 @@ describe('ChordVariationsDialog', () => {
 describe('ChordVariationsDialog flat and sharp', () => {
   it('shows none, flat and sharp, marks the current one, and names the chords with it', () => {
     const onAccidental = vi.fn();
-    render(<ChordVariationsDialog root="B" accidental="♭" current="7" onAccidental={onAccidental} onPick={() => {}} onCancel={() => {}} />);
-    const radios = screen.getAllByRole('radio');
+    render(<ChordVariationsDialog root="B" accidental="♭" current="7" onAccidental={onAccidental} onBass={() => {}} onPick={() => {}} onCancel={() => {}} />);
+    const radios = screen.getAllByRole('radio').filter(r => r.closest('[aria-label="Flat or sharp"]'));
     expect(radios.map(r => r.textContent)).toEqual(['None', '♭ Flat', '♯ Sharp']);
     expect(radios.map(r => r.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false']);
     expect(screen.getByRole('heading').textContent).toBe('B♭7');
@@ -115,5 +115,19 @@ describe('LineOptionsDialog key signature', () => {
     expect(screen.getByText('1 ♯')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(onSave.mock.calls[0][0]).toMatchObject({ key: 1 });
+  });
+});
+
+describe('ChordVariationsDialog bass note', () => {
+  it('shows the slash chord, sets a bass note and its flat, and removes it', () => {
+    const onBass = vi.fn();
+    render(<ChordVariationsDialog root="C" accidental="" current="m7" bass={{ root: 'B', accidental: '♭' }} onAccidental={() => {}} onBass={onBass} onPick={() => {}} onCancel={() => {}} />);
+    expect(screen.getByRole('heading').textContent).toBe('Cm7/B♭');
+    fireEvent.click(screen.getByRole('radio', { name: '/G' }));
+    expect(onBass).toHaveBeenLastCalledWith({ root: 'G', accidental: '♭' });
+    fireEvent.click(screen.getByRole('radio', { name: '/B♯' }));
+    expect(onBass).toHaveBeenLastCalledWith({ root: 'B', accidental: '♯' });
+    fireEvent.click(screen.getByRole('radio', { name: 'No bass' }));
+    expect(onBass).toHaveBeenLastCalledWith(null);
   });
 });
