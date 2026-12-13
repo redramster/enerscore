@@ -48,6 +48,8 @@ export type StageHost = {
 /** Holding the pen this long, and this still, on a note picks it up. */
 const HOLD_MS = 350;
 const HOLD_STILL = 1;
+/** In full screen, a finger that moves this many CSS pixels mostly up or down scrolls the page. */
+const SCROLL_START = 10;
 
 /**
  * The page on screen: two canvases (staves below, ink above), the zoom and position
@@ -70,7 +72,8 @@ export class Stage {
   private zoom = 1;
   /** Full screen: the whole page shows, nothing draws, and a swipe turns the page. */
   private reading = false;
-  private swipe: { id: number; x: number; y: number; time: number } | null = null;
+  /** The first finger or pen in full screen: where it started, where it was last, and whether it scrolls the page. */
+  private swipe: { id: number; x: number; y: number; lastY: number; time: number; scrolling: boolean } | null = null;
   private x = 0;
   private y = 14;
   private w = 0;
@@ -116,7 +119,8 @@ export class Stage {
   // ---------------------------------------------------------------- view
 
   private currentZoom(): number {
-    if (this.reading) return zoomSteps(this.fit)[0];   // the whole page
+    // Full screen: the whole page when the screen is taller than wide, else the full width, which scrolls.
+    if (this.reading) return this.stageEl.clientWidth > this.stageEl.clientHeight ? 1 : zoomSteps(this.fit)[0];
     return clampZoom(this.zoom, this.fit);
   }
 
@@ -249,7 +253,7 @@ export class Stage {
     if (!this.host.score() || onButton(e)) return;
     if (this.reading) {
       e.preventDefault();
-      if (!this.swipe) this.swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, time: performance.now() };
+      if (!this.swipe) this.swipe = { id: e.pointerId, x: e.clientX, y: e.clientY, lastY: e.clientY, time: performance.now(), scrolling: false };
       return;
     }
     if (e.pointerType === 'mouse' && e.button !== 0) return;
@@ -264,7 +268,19 @@ export class Stage {
   }
 
   private onMove(e: PointerEvent): void {
-    if (onButton(e) || this.reading) return;
+    if (onButton(e)) return;
+    if (this.reading) {
+      // A movement that is mostly up or down scrolls the page; one that is mostly sideways stays a swipe.
+      const s = this.swipe;
+      if (!s || s.id !== e.pointerId) return;
+      if (!s.scrolling && Math.abs(e.clientY - s.y) > SCROLL_START && Math.abs(e.clientY - s.y) > Math.abs(e.clientX - s.x)) s.scrolling = true;
+      if (s.scrolling) {
+        this.y += e.clientY - s.lastY;
+        this.place();
+      }
+      s.lastY = e.clientY;
+      return;
+    }
     const point = this.touchPoints.get(e.pointerId);
     const dx = point ? e.clientX - point[0] : 0;
     const dy = point ? e.clientY - point[1] : 0;
@@ -323,6 +339,7 @@ export class Stage {
       const s = this.swipe;
       if (s && s.id === e.pointerId) {
         this.swipe = null;
+        if (s.scrolling) return;
         const turn = swipeDirection(e.clientX - s.x, e.clientY - s.y, performance.now() - s.time);
         if (turn) this.host.swipePage(turn);
       }
@@ -525,7 +542,7 @@ export class Stage {
   private onWheel(e: WheelEvent): void {
     if (!this.host.score()) return;
     e.preventDefault();
-    if (e.ctrlKey) {   // a trackpad pinch, or Ctrl + wheel
+    if (e.ctrlKey && !this.reading) {   // a trackpad pinch, or Ctrl + wheel
       const r = this.stageEl.getBoundingClientRect();
       const cx = e.clientX - r.left;
       const cy = e.clientY - r.top;
