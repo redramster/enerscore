@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { arcFor } from './arcs';
+import { arcFor, findArcAt, placedArcs, toggleTriplet } from './arcs';
 import { STAVE_SPACE as S } from './layout';
-import type { Stroke } from './model';
+import { createScore, parseScore, serializeScore, type Stroke } from './model';
 import { noteStrokes } from './notes';
 
 const A = { x: 100, y: 60 };
@@ -62,5 +62,53 @@ describe('arcFor', () => {
     expect(arcFor(curve(A, { x: B.x + 8, y: B.y }, -3), page)).toBeNull();
     expect(arcFor(curve(A, { x: A.x + 1, y: A.y }, -2), page)).toBeNull();
     expect(arcFor(curve(A, B, -3), [])).toBeNull();
+  });
+});
+
+describe('tap on an arc', () => {
+  const other: Stroke = { width: 0.6, points: [1, 1, 2, 2, 3, 3] };
+  const above = arcFor(curve(A, B, -3), page)!;
+  const below = arcFor(curve(A, B, 3), page)!;
+  const mid = (arc: Stroke[]) => ({ x: arc[0].points[24], y: arc[0].points[25] });
+
+  it('finds an arc made from a drawn curve, above or below, under a tap on it', () => {
+    for (const arc of [above, below]) {
+      const strokes = [other, ...arc, other];
+      const m = mid(arc);
+      expect(findArcAt(strokes, m.x, m.y + 0.4)).toMatchObject({ index: 1, triplet: false });
+      expect(findArcAt(strokes, m.x, m.y + 4)).toBeNull();
+    }
+  });
+
+  it('adds a "3" outside the middle of the arc, and a second tap removes it', () => {
+    const strokes = [other, ...above, other];
+    const m = mid(above);
+    const with3 = toggleTriplet(strokes, findArcAt(strokes, m.x, m.y)!);
+    expect(with3).toHaveLength(strokes.length + 1);
+    const three = with3[3];
+    const ys3 = three.points.filter((_, i) => i % 2 === 1);
+    const xs3 = three.points.filter((_, i) => i % 2 === 0);
+    expect(Math.max(...ys3)).toBeLessThan(m.y);   // above the arc's middle
+    expect(Math.abs((Math.min(...xs3) + Math.max(...xs3)) / 2 - m.x)).toBeLessThan(0.6);
+    expect(findArcAt(with3, m.x, m.y)).toMatchObject({ triplet: true });
+    expect(with3[with3.length - 1]).toBe(other);
+    expect(toggleTriplet(with3, findArcAt(with3, m.x, m.y)!)).toEqual(strokes);
+  });
+
+  it('puts the "3" below an arc that bends down, and takes a tap on the "3"', () => {
+    const m = mid(below);
+    const with3 = toggleTriplet(below, placedArcs(below)[0]);
+    const ys3 = with3[2].points.filter((_, i) => i % 2 === 1);
+    expect(Math.min(...ys3)).toBeGreaterThan(m.y);
+    const xs3 = with3[2].points.filter((_, i) => i % 2 === 0);
+    expect(findArcAt(with3, xs3[0], ys3[0])).toMatchObject({ triplet: true });
+  });
+
+  it('still knows the arc and its "3" after the score is saved and opened again', () => {
+    const score = createScore('A');
+    const shifted = above.map(s => ({ ...s, points: s.points.map((v, i) => v + (i % 2 ? 0.0034 : 0.1234)) }));
+    score.pages[0].strokes = toggleTriplet(shifted, placedArcs(shifted)[0]);
+    const strokes = parseScore(serializeScore(score)).pages[0].strokes;
+    expect(placedArcs(strokes)).toMatchObject([{ triplet: true }]);
   });
 });
