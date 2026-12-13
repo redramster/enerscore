@@ -9,7 +9,7 @@ import { findHead, SAMPLES, type Head } from './notes';
 
 /** The printed standard: three and a half stave spaces. */
 export const STEM_LENGTH = 3.5 * STAVE_SPACE;
-const STEM_WIDTH = 0.3;
+export const STEM_WIDTH = 0.3;
 
 const MIN_LENGTH = 1.5 * STAVE_SPACE;
 const MAX_LENGTH = 6 * STAVE_SPACE;

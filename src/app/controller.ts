@@ -5,6 +5,7 @@ import { History, pageToShow, type Command } from '../history';
 import { addScore, deleteScore, duplicateScore, listScores, loadScore, markExported, renameScore, saveScore, type Entry } from '../library';
 import { createScore, fileName, PEN_WIDTHS, serializeScore, type Arrangement, type Score } from '../model';
 import { changeNote, findNoteAt, kindForTaps, noteStrokes } from '../notes';
+import { changeFlags, findStemAt } from '../flags';
 import { recognizeRest, restStrokes } from '../rests';
 import { recognizeSign, signStrokes } from '../signs';
 import { changeSymbol, findSymbolAt } from '../symbols';
@@ -225,7 +226,8 @@ export class AppController {
   }
 
   /**
-   * A tap places a filled head, or changes the placed note, sign or rest under it to the next kind.
+   * A tap places a filled head, or changes what is under it: a placed note, the flags of a
+   * stem, a sign or a rest.
    * Quick repeat taps on a new note are one undo step with it.
    */
   private noteTapped(x: number, y: number, repeat: boolean): void {
@@ -245,11 +247,12 @@ export class AppController {
       }
     }
     const strokes = s.pages[page].strokes;
-    // A tap on a placed note, sign or rest changes it. Notes come first: their hit area is small.
+    // A tap on a placed note, stem, sign or rest changes it. Notes come first: their hit area is small.
     const placed = findNoteAt(strokes, x, y);
-    const symbol = placed ? null : findSymbolAt(strokes, x, y);
-    if (placed || symbol) {
-      const after = placed ? changeNote(strokes, placed) : changeSymbol(strokes, symbol!);
+    const stem = placed ? null : findStemAt(strokes, x, y);
+    const symbol = placed || stem ? null : findSymbolAt(strokes, x, y);
+    if (placed || stem || symbol) {
+      const after = placed ? changeNote(strokes, placed) : stem ? changeFlags(strokes, stem) : changeSymbol(strokes, symbol!);
       this.history.exec(s, { type: 'change', page, before: strokes.slice(), after });
       this.note = null;
       this.changed();
