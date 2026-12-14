@@ -1,24 +1,25 @@
-import { CLEF_PATHS } from '../clefs';
+import { useId } from 'react';
 
-/** The G clef outline fitted into a 32 x 32 box. The clef data has y upward, in stave spaces. */
-const CLEF = (() => {
-  const top = 4.392;
-  const scale = 24 / (top + 2.632);
-  const left = (32 - 2.684 * scale) / 2;
-  const point = (x: number, y: number) => `${(left + x * scale).toFixed(2)} ${(4 + (top - y) * scale).toFixed(2)}`;
-  return CLEF_PATHS.G.map(([cmd, ...nums]) => {
-    const pairs: string[] = [];
-    for (let i = 0; i < nums.length; i += 2) pairs.push(point(nums[i] as number, nums[i + 1] as number));
-    return `${cmd} ${pairs.join(' ')}`;
-  }).join(' ');
-})();
+/** Head, hair and hoop earring traced from a profile photo, in a 100 x 100 box. The neck runs past the bottom and the square cuts it. */
+const HEAD = 'M56.2 118.5 C47.9 111.9 42.1 87.7 36.9 79.2 C31.8 70.8 28.3 70.1 25.4 67.7 C22.4 65.3 20.7 66.2 19.2 65 C17.7 63.8 16.7 61.6 16.3 60.4 C16 59.2 17.4 58.6 17.2 57.8 C16.9 57.1 15.2 56.4 15.1 55.8 C14.9 55.1 16.3 54.6 16.2 54 C16 53.4 14.5 52.9 14.4 52.2 C14.3 51.4 15 50.5 15.5 49.6 C16.1 48.8 17 48 17.5 47.1 C18.1 46.1 19.2 44.9 18.8 43.8 C18.5 42.8 15.9 41.7 15.2 40.8 C14.5 39.9 14.2 39.5 14.6 38.5 C15 37.4 16.5 35.9 17.7 34.6 C18.9 33.3 20.6 32.2 21.9 30.8 C23.2 29.3 24.6 27.1 25.4 25.8 C26.2 24.4 26.1 23.8 26.9 22.7 C27.8 21.6 29 20.4 30.4 19.2 C31.7 18.1 33.3 16.9 35 15.8 C36.7 14.6 38.5 13.6 40.8 12.3 C43 11 45.5 9 48.5 8.1 C51.4 7.1 54.9 6.6 58.5 6.5 C62.1 6.5 66.2 6.7 70 7.7 C73.8 8.7 78.2 10.1 81.5 12.3 C84.9 14.5 87.9 17.3 90 20.8 C92.1 24.2 93.7 28.7 94.2 33.1 C94.8 37.4 94.3 42.9 93.5 46.9 C92.6 50.9 91.1 54.2 89.2 56.9 C87.4 59.6 84.7 61.5 82.3 63.1 C79.9 64.6 75.3 62.4 74.6 66.2 C74 69.9 76.5 76.7 78.5 85.4 C80.4 94.1 89.9 112.9 86.2 118.5 C82.4 124 64.4 125 56.2 118.5Z';
+const HAIR = 'M40.8 12.3 C41.5 10.7 45.5 9 48.5 8.1 C51.4 7.1 54.9 6.6 58.5 6.5 C62.1 6.5 66.2 6.7 70 7.7 C73.8 8.7 78.2 10.1 81.5 12.3 C84.9 14.5 87.9 17.3 90 20.8 C92.1 24.2 93.7 28.7 94.2 33.1 C94.8 37.4 94.3 42.9 93.5 46.9 C92.6 50.9 91.1 54.2 89.2 56.9 C87.4 59.6 84.7 61.5 82.3 63.1 C79.9 64.6 76.9 65.8 74.6 66.2 C72.3 66.5 69.6 67.2 68.5 65.4 C67.4 63.6 68.4 58.3 68.1 55.4 C67.8 52.5 67.8 49.9 66.5 48.1 C65.3 46.2 63 45.1 60.8 44.2 C58.5 43.3 55.1 43.4 53.1 42.7 C51 42 49.5 41.7 48.5 40 C47.4 38.3 47.4 34.9 46.9 32.3 C46.5 29.7 46.2 27.1 45.8 24.6 C45.3 22.2 45.1 19.7 44.2 17.7 C43.4 15.6 40.1 13.9 40.8 12.3Z';
+const NOTES = 'M8.4 27.6a3.5 2.6-20 1 0 7 0a3.5 2.6-20 1 0-7 0Z M14 26.6V11.4h1.5v15.2Z M17.4 24.4a3.5 2.6-20 1 0 7 0a3.5 2.6-20 1 0-7 0Z M23 23.4V8.2h1.5v15.2Z M14 11.4L24.5 8.2V11.6L14 14.8Z';
 
 export function Logo() {
+  const clip = useId();
   return (
     <div className="brand">
-      <svg className="logoMark" viewBox="0 0 32 32" aria-hidden="true">
-        <rect width="32" height="32" rx="8" />
-        <path d={CLEF} />
+      <svg className="logoMark" viewBox="0 0 100 100" aria-hidden="true">
+        <clipPath id={clip}>
+          <rect width="100" height="100" rx="24" />
+        </clipPath>
+        <g clipPath={`url(#${clip})`}>
+          <rect width="100" height="100" fill="#3b1f5e" />
+          <path d={HEAD} fill="#fff" />
+          <path d={HAIR} fill="#1f1f1d" />
+          <circle cx="48.8" cy="68.8" r="4" fill="none" stroke="#e2b650" strokeWidth="1.7" />
+          <path d={NOTES} fill="#fff" />
+        </g>
       </svg>
       <span className="logoWord">Enerscore</span>
     </div>
