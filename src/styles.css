@@ -134,7 +134,8 @@ input.invalid { border-color: #c0392b; }
 #library {
   position: absolute; inset: 0; z-index: 35; display: none;
   overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch;
-  background: var(--stage);
+  background: var(--stage) url('./ui/wallpaper.svg') repeat;
+  background-attachment: local;
   padding: calc(env(safe-area-inset-top) + 24px) max(16px, env(safe-area-inset-right)) 32px max(16px, env(safe-area-inset-left));
 }
 #library.open { display: block; }
