@@ -60,15 +60,31 @@ export function arcFor(line: Stroke, pageStrokes: Stroke[]): Stroke[] | null {
   const h2 = headNear(heads, b.x, b.y);
   if (!h1 || !h2 || h1.stroke === h2.stroke) return null;
   const [left, right] = h1.x <= h2.x ? [h1, h2] : [h2, h1];
+  return arcBetween(left, right, above, false);
+}
 
+type Pt = { x: number; y: number };
+
+/** Where an arc between two head centers starts and ends, and how high it rises. */
+function arcPlace(left: Pt, right: Pt, above: boolean): { p0: Pt; p3: Pt; height: number } {
   const off = above ? -END_OFF : END_OFF;
   const p0 = { x: left.x + END_IN, y: left.y + off };
   const p3 = { x: right.x - END_IN, y: right.y + off };
   const span = Math.hypot(p3.x - p0.x, p3.y - p0.y);
-  return arcStrokes(p0, p3, above, Math.min(Math.max(0.18 * span, 0.6 * S), 2.5 * S));
+  return { p0, p3, height: Math.min(Math.max(0.18 * span, 0.6 * S), 2.5 * S) };
 }
 
-type Pt = { x: number; y: number };
+/** The strokes of an arc between two head centers, with its triplet "3" when it has one. */
+export function arcBetween(left: Pt, right: Pt, above: boolean, triplet: boolean): Stroke[] {
+  const { p0, p3, height } = arcPlace(left, right, above);
+  return [...arcStrokes(p0, p3, above, height), ...(triplet ? tripletStrokes(p0, p3, above, height) : [])];
+}
+
+/** The centers of the two heads that an arc joins. */
+export function arcHeads(arc: PlacedArc): { left: Pt; right: Pt } {
+  const off = arc.above ? -END_OFF : END_OFF;
+  return { left: { x: arc.p0.x - END_IN, y: arc.p0.y - off }, right: { x: arc.p3.x + END_IN, y: arc.p3.y - off } };
+}
 
 /** The normal of p0→p3 on the side of the bend. */
 function normal(p0: Pt, p3: Pt, above: boolean): Pt {
@@ -119,6 +135,8 @@ export interface PlacedArc {
   p3: Pt;
   above: boolean;
   height: number;
+  /** How many strokes it has in the page's stroke list, from `index` on: two curves and its "3". */
+  count: number;
 }
 
 function same(a: Stroke, b: Stroke): boolean {
@@ -143,7 +161,7 @@ export function placedArcs(strokes: Stroke[]): PlacedArc[] {
     if (!same(s, shape[0]) || !same(strokes[i + 1], shape[1])) continue;
     const three = tripletStrokes(p0, p3, above, height);
     const triplet = i + 2 + three.length <= strokes.length && three.every((t, k) => same(strokes[i + 2 + k], t));
-    out.push({ index: i, triplet, p0, p3, above, height });
+    out.push({ index: i, triplet, p0, p3, above, height, count: 2 + (triplet ? three.length : 0) });
     i += 1;
   }
   return out;

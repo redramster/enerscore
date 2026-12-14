@@ -460,7 +460,7 @@ export function TransposeDialog({ currentKey, onTranspose, onCancel }: { current
         )}
         <p className="note" aria-live="polite">
           {mode === 'interval' && `${up ? 'Up' : 'Down'} ${chosen.semitones} semitone${chosen.semitones === 1 ? '' : 's'}: `}
-          {keyName(currentKey)} → {keyName(result)}. Notes, signs, chord names and key signatures move. Beams and slurs are redone in a next step.
+          {keyName(currentKey)} → {keyName(result)}. Notes with their stems, beams and slurs, signs, chord names and key signatures move. Hand-drawn marks stay.
         </p>
         <div className="choices">
           <button type="button" className="btn primary" disabled={none} onClick={() => onTranspose(iv)}>Transpose</button>

@@ -9,20 +9,15 @@
  */
 import { strFromU8, unzipSync } from 'fflate';
 import { chordStrokes, type Accidental, type Chord, type Root } from './chords';
-import { flagStroke } from './flags';
 import { hasGlyph } from './glyphs';
 import { layout, ledgerLines, STAVE_SPACE as S, type SystemLayout } from './layout';
 import { createScore, MAX_VOLTA, TIME_SIGNATURES, type BarOptions, type LineOptions, type Score, type Stroke } from './model';
 import { findHead, noteStrokes, type NoteKind } from './notes';
 import { restStrokes, type RestKind } from './rests';
 import { signStrokes, type SignKind } from './signs';
-import { joint, STEM_LENGTH, STEM_WIDTH } from './stems';
+import { groupStrokes, stemsUp } from './stemming';
 
 const BARS_PER_LINE = 4;
-const BEAM_WIDTH = 0.5 * S;
-const BEAM_STEP = 0.75 * S;
-/** The shortest stem that a beam may leave. */
-const MIN_STEM = 2.5 * S;
 /** Space between the bottom of a chord name and the stave or the highest note under it. */
 const CHORD_GAP = 1.5 * S;
 
@@ -242,16 +237,6 @@ interface Event {
   middle: number;
 }
 
-/** The stem of an event: where it joins the lowest or highest head, and its tip. */
-function stemFor(e: Event, up: boolean): { x: number; join: number; tip: number } {
-  const kind = headKind(e.type, e.dots);
-  const base = up ? Math.max(...e.ys) : Math.min(...e.ys);
-  const far = up ? Math.min(...e.ys) : Math.max(...e.ys);
-  const j = joint(findHead(noteStrokes(kind, e.x, base)[0])!, up);
-  const farJoin = joint(findHead(noteStrokes(kind, e.x, far)[0])!, up).y;
-  return { x: j.x, join: j.y, tip: up ? farJoin - STEM_LENGTH : farJoin + STEM_LENGTH };
-}
-
 /** Draws the note events of one stave and voice: stems, flags and beams. */
 function drawEvents(events: Event[], out: Stroke[]): void {
   let i = 0;
@@ -266,35 +251,10 @@ function drawEvents(events: Event[], out: Stroke[]): void {
     }
     i += group.length;
     if (group[0].type === 'whole' || group[0].type === 'breve') continue;
-    const mean = group.flatMap(g => g.ys).reduce((a, b, _, all) => a + b / all.length, 0);
-    const up = mean > group[0].middle;
-    const stems = group.map(g => stemFor(g, up));
-
-    if (group.length === 1) {
-      const st = stems[0];
-      out.push({ width: STEM_WIDTH, points: [st.x, st.join, st.x, st.tip] });
-      const flags = Math.min(BEAMS[e.type] ?? 0, 2);
-      for (let k = 0; k < flags; k++) out.push(flagStroke(up, st.x, st.tip, k));
-      continue;
-    }
-
-    // The beam runs straight from the first tip to the last, moved out so no stem is too short.
-    const first = stems[0];
-    const last = stems[stems.length - 1];
-    const lineAt = (x: number, shift: number) => first.tip + ((last.tip - first.tip) * (x - first.x)) / (last.x - first.x || 1) + shift;
-    let shift = 0;
-    for (const st of stems) {
-      const need = up ? st.join - MIN_STEM - lineAt(st.x, 0) : st.join + MIN_STEM - lineAt(st.x, 0);
-      shift = up ? Math.min(shift, need) : Math.max(shift, need);
-    }
-    for (const st of stems) out.push({ width: STEM_WIDTH, points: [st.x, st.join, st.x, lineAt(st.x, shift)] });
-    const count = Math.min(...group.map(g => BEAMS[g.type] ?? 1));
-    const inset = BEAM_WIDTH / 2 - STEM_WIDTH / 2;
-    const toHeads = up ? 1 : -1;
-    for (let k = 0; k < count; k++) {
-      const off = toHeads * (BEAM_WIDTH / 2 + k * BEAM_STEP);
-      out.push({ width: BEAM_WIDTH, points: [first.x + inset, lineAt(first.x, shift) + off, last.x - inset, lineAt(last.x, shift) + off] });
-    }
+    const up = stemsUp(group.flatMap(g => g.ys), group[0].middle);
+    const chords = group.map(g => g.ys.map(y => findHead(noteStrokes(headKind(g.type, g.dots), g.x, y)[0])!));
+    const beams = Math.min(...group.map(g => BEAMS[g.type] ?? 1));
+    out.push(...groupStrokes(chords, up, beams, BEAMS[e.type] ?? 0));
   }
 }
 

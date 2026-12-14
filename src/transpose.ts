@@ -4,11 +4,14 @@
  * spelling of the chords on it (see spellKeyInterval), so a key never needs more than 6
  * sharps or flats.
  */
+import { arcBetween, arcHeads, placedArcs } from './arcs';
 import { chordStrokes, placedChords, type Accidental, type Chord, type Root } from './chords';
 import { layout, ledgerLines, STAVE_SPACE as S, type SystemLayout } from './layout';
 import { cleanLine, type LineOptions, type Page, type Score, type Stroke } from './model';
+import { findHead } from './notes';
 import { readNotes } from './reading';
 import { signStrokes, type SignKind } from './signs';
+import { groupStrokes, stemGroups, stemsUp } from './stemming';
 import { placedSymbols } from './symbols';
 import { keyAlter, spellKeyInterval, stepOf, transposeKey, transposePitch, type Interval, type Letter } from './pitch';
 
@@ -55,6 +58,8 @@ const shiftBy = (s: Stroke, dx: number, dy: number): Stroke => (dx || dy ? { wid
 const sameStroke = (a: Stroke, b: Stroke) => a.width === b.width && a.points.length === b.points.length && a.points.every((v, i) => Math.abs(v - b.points[i]) < 1e-6);
 /** The score file keeps points to 0.01 mm; placed shapes are found by their exact form, so they stay on that grid. */
 const grid = (v: number) => Math.round(v * 100) / 100;
+/** How near an arc's end must be to a head's center to belong to it. */
+const ARC_REACH = 0.05;
 
 /**
  * Where an x on a line goes when its key signature gets wider or narrower: the bar lines
@@ -129,6 +134,31 @@ function transposePage(score: Score, p: number, before: SystemLayout[], after: S
       add.push(l);
     }
     replace.set(n.head, add);
+  }
+  // Stems, flags and beams are drawn again around the moved heads, pointing the way the
+  // new notes need. A group whose heads are not all read (a hand-drawn head) stays as it is.
+  const byHead = new Map(moved.map(m => [m.n.head, m]));
+  const movedHead = (i: number) => {
+    const m = byHead.get(i)!;
+    return findHead(shiftBy(strokes[i], m.dx, m.dy))!;
+  };
+  for (const g of stemGroups(strokes)) {
+    if (!g.chords.flat().every(h => byHead.has(h))) continue;
+    const chords = g.chords.map(c => c.map(movedHead));
+    const first = byHead.get(g.chords[0][0])!.n;
+    const middle = after[first.line].staves[first.stave].top + 2 * S;
+    g.strokes.forEach(i => done.add(i));
+    replace.set(Math.min(...g.strokes), groupStrokes(chords, stemsUp(chords.flat().map(h => h.y), middle), g.beams, g.flags));
+  }
+  // Arcs are drawn again between their moved heads, on the same side, with their triplet.
+  const noteAt = (p: { x: number; y: number }) => moved.find(m => Math.abs(m.n.x - p.x) <= ARC_REACH && Math.abs(m.n.y - p.y) <= ARC_REACH);
+  for (const arc of placedArcs(strokes)) {
+    const ends = arcHeads(arc);
+    const l = noteAt(ends.left);
+    const r = noteAt(ends.right);
+    if (!l || !r) continue;
+    for (let i = arc.index; i < arc.index + arc.count; i++) done.add(i);
+    replace.set(arc.index, arcBetween({ x: l.n.x + l.dx, y: l.n.y + l.dy }, { x: r.n.x + r.dx, y: r.n.y + r.dy }, arc.above, arc.triplet));
   }
   for (const c of placedChords(strokes)) {
     const line = lineOf(before, c.y);
