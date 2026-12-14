@@ -21,7 +21,19 @@ describe('NewScoreDialog', () => {
     fireEvent.click(screen.getByText('2 staves (piano)'));
     fireEvent.change(screen.getByLabelText('Bars per line'), { target: { value: '40' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create' }));
-    expect(onCreate).toHaveBeenCalledWith('Waltz', 'piano', 16);
+    expect(onCreate).toHaveBeenCalledWith('Waltz', 'piano', 16, 0);
+  });
+
+  it('sets a key signature, shown with its major key', () => {
+    const onCreate = vi.fn();
+    render(<NewScoreDialog onCreate={onCreate} onCancel={() => {}} />);
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Waltz' } });
+    expect(screen.getByText('None · C major')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'More flats' }));
+    fireEvent.click(screen.getByRole('button', { name: 'More flats' }));
+    expect(screen.getByText('2 ♭ · B♭ major')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+    expect(onCreate).toHaveBeenCalledWith('Waltz', 'single', 4, -2);
   });
 });
 
@@ -109,10 +121,10 @@ describe('LineOptionsDialog key signature', () => {
   it('keeps the key of the line, and steps through flats and sharps', () => {
     const onSave = vi.fn();
     render(<LineOptionsDialog line={0} options={{ key: -1 }} defaultBars={4} onSave={onSave} onCancel={() => {}} />);
-    expect(screen.getByText('1 ♭')).toBeTruthy();
+    expect(screen.getByText('1 ♭ · F major')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'More sharps' }));
     fireEvent.click(screen.getByRole('button', { name: 'More sharps' }));
-    expect(screen.getByText('1 ♯')).toBeTruthy();
+    expect(screen.getByText('1 ♯ · G major')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(onSave.mock.calls[0][0]).toMatchObject({ key: 1 });
   });

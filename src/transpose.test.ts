@@ -4,6 +4,11 @@ import { layout } from './layout';
 import { createScore, type Score, type Stroke } from './model';
 import { INTERVALS, type Interval } from './pitch';
 import { scoreKey, transposeScore } from './transpose';
+import { readNotes } from './reading';
+import { note, yAt } from './testNotes';
+import { noteStrokes, findHead } from './notes';
+import { stemFor } from './stems';
+import { ledgerLines, STAVE_SPACE as S } from './layout';
 
 const iv = (short: string, up = true): Interval => {
   const i = INTERVALS.find(x => x.short === short)!;
@@ -43,14 +48,15 @@ describe('transposeScore', () => {
   });
 
   it('keeps the place of each chord and leaves other strokes alone', () => {
-    const before = lead(0, [{ root: 'C', suffix: '' }, { root: 'A', suffix: 'm' }]);
-    const after = transposeScore(before, iv('P4'));
+    // F major (1 flat) to G major (1 sharp): the key signature keeps its width, so nothing moves sideways.
+    const before = lead(-1, [{ root: 'C', suffix: '' }, { root: 'A', suffix: 'm' }]);
+    const after = transposeScore(before, iv('M2'));
     expect(after.pages[0].strokes[0]).toBe(ink);
     const [a, b] = placedChords(before.pages[0].strokes);
     const [c, d] = placedChords(after.pages[0].strokes);
     expect([c.x, c.y, d.x, d.y]).toEqual([a.x, a.y, b.x, b.y]);
-    expect(names(after)).toEqual(['F', 'Dm']);
-    expect(scoreKey(after)).toBe(-1);
+    expect(names(after)).toEqual(['D', 'Bm']);
+    expect(scoreKey(after)).toBe(1);
   });
 
   it('spells the new key with at most 6 sharps or flats, and the chords with it', () => {
@@ -85,5 +91,106 @@ describe('transposeScore', () => {
     const copy = JSON.stringify(before);
     transposeScore(before, iv('M2'));
     expect(JSON.stringify(before)).toBe(copy);
+  });
+});
+
+describe('transposing notes', () => {
+  const pname = (p: { letter: string; alter: number; octave: number }) => `${p.letter}${p.alter > 0 ? '♯' : p.alter < 0 ? '♭' : ''}${p.octave}`;
+  const read = (s: Score) => readNotes(s, 0).map(n => pname(n.pitch) + (n.sign ? `(${n.sign.kind})` : ''));
+
+  /** A melody in C on the first line: C4 E4 F♯4 B♭4 | F♯4 F♯4. */
+  function melody(): Score {
+    const s = createScore('Tune');
+    const sys = layout(s, 0).systems[0];
+    const t = sys.staves[0].top;
+    const [b1, b2] = sys.bars;
+    s.pages[0].strokes = [
+      ink,
+      ...note(s, b1.x0 + 4, yAt(t, -2)),
+      ...note(s, b1.x0 + 10, yAt(t, 0)),
+      ...note(s, b1.x0 + 16, yAt(t, 1), 'sharp'),
+      ...note(s, b1.x0 + 22, yAt(t, 4), 'flat'),
+      ...note(s, b2.x0 + 4, yAt(t, 1), 'sharp'),
+      ...note(s, b2.x0 + 10, yAt(t, 1)),
+    ];
+    return s;
+  }
+
+  it('moves every note and writes the signs the new key needs', () => {
+    const s = melody();
+    expect(read(s)).toEqual(['C4', 'E4', 'F♯4(sharp)', 'B♭4(flat)', 'F♯4(sharp)', 'F♯4']);
+    const up = transposeScore(s, iv('M2'));   // C major → D major (F♯, C♯)
+    expect(layout(up, 0).systems[0].key).toBe(2);
+    // E → F♯ is in the key; F♯ → G♯ needs a sign; B♭ → C needs a natural against the key's C♯.
+    expect(read(up)).toEqual(['D4', 'F♯4', 'G♯4(sharp)', 'C5(natural)', 'G♯4(sharp)', 'G♯4']);
+  });
+
+  it('goes down and back to the same strokes', () => {
+    const s = melody();
+    const there = transposeScore(s, iv('m3', false));   // C → A major
+    expect(read(there)).toEqual(['A3', 'C♯4', 'D♯4(sharp)', 'G4(natural)', 'D♯4(sharp)', 'D♯4']);
+    const back = transposeScore(there, iv('m3'));
+    expect(read(back)).toEqual(read(s));
+    readNotes(back, 0).forEach((n, k) => {
+      expect(Math.abs(n.x - readNotes(s, 0)[k].x)).toBeLessThanOrEqual(0.02);
+      expect(n.y).toBeCloseTo(readNotes(s, 0)[k].y, 6);
+    });
+    expect(back.pages[0].strokes.length).toBe(s.pages[0].strokes.length);
+    expect(back.pages[0].strokes[0]).toEqual(ink);
+  });
+
+  it('makes the ledger lines of the new place', () => {
+    const s = createScore('Tune');
+    const sys = layout(s, 0).systems[0];
+    const x = sys.bars[0].x0 + 6;
+    s.pages[0].strokes = note(s, x, yAt(sys.staves[0].top, -2));   // C4, one ledger line
+    const up = transposeScore(s, iv('M2'));
+    expect(up.pages[0].strokes.filter(st => st.width === 0.22)).toEqual([]);   // D4 needs none
+    const high = createScore('Tune');
+    high.pages[0].strokes = note(high, x, yAt(sys.staves[0].top, 9));   // G5, none
+    const higher = transposeScore(high, iv('M3'));                        // B5: one, on A5's line
+    const nx = readNotes(higher, 0)[0].x;   // E major is wider, so the note moves with its bar
+    expect(higher.pages[0].strokes.filter(st => st.width === 0.22)).toEqual(ledgerLines(high, 0, nx, yAt(sys.staves[0].top, 10)));
+  });
+
+  it('takes the dot and the stem with the head, and leaves hand-drawn ink alone', () => {
+    const s = createScore('Tune');
+    const sys = layout(s, 0).systems[0];
+    const x = sys.bars[0].x0 + 6;
+    const y = yAt(sys.staves[0].top, 2);   // G4
+    const strokes: Stroke[] = [ink, ...noteStrokes('dotted', x, y)];
+    const h = findHead(strokes[1])!;
+    const stem = stemFor({ width: 0.6, points: [h.x + 1.2, h.y - 0.5, h.x + 1.2, h.y - 6] }, strokes)!;
+    s.pages[0].strokes = [...strokes, stem];
+    const up = transposeScore(s, iv('m3'));   // up a minor 3rd: G4 to B♭4, in E♭ major
+    const moved = up.pages[0].strokes;
+    expect(moved[0]).toEqual(ink);
+    const dy = -2 * (S / 2);
+    const dx = readNotes(up, 0)[0].x - x;   // the wider key moves the bar lines, and the note with its bar
+    expect(dx).toBeGreaterThan(0);
+    const near = (a: Stroke, b: Stroke) => a.width === b.width && a.points.every((v, i) => Math.abs(v - b.points[i]) < 1e-6);
+    expect(moved.some(st => near(st, { width: noteStrokes('dotted', x, y)[1].width, points: [noteStrokes('dotted', x, y)[1].points[0] + dx, y + dy] }))).toBe(true);
+    expect(moved.some(st => near(st, { ...stem, points: stem.points.map((v, i) => v + (i % 2 ? dy : dx)) }))).toBe(true);
+    expect(read(up)).toEqual(['B♭4']);   // the key has the flat
+    expect(layout(up, 0).systems[0].key).toBe(-3);
+  });
+});
+
+describe('transposing when the key gets wider', () => {
+  it('keeps notes and chord names in their bars', () => {
+    const s = createScore('Tune');
+    const before = layout(s, 0).systems[0];
+    const t = before.staves[0].top;
+    // A note and a chord just after the second bar line, in C.
+    s.pages[0].strokes = [...note(s, before.bars[1].x0 + 1.5, yAt(t, 2)), ...chordStrokes({ root: 'C', suffix: '' }, before.bars[1].x0 + 1, t - 3)];
+    const up = transposeScore(s, iv('M2'));   // to D major: two sharps, so the first bar starts later
+    const after = layout(up, 0).systems[0];
+    expect(after.bars[1].x0).toBeGreaterThan(before.bars[1].x0 + 2);
+    const n = readNotes(up, 0)[0];
+    expect(n.bar).toBe(1);
+    expect(n.x - after.bars[1].x0).toBeCloseTo(1.5 * (after.bars[1].x1 - after.bars[1].x0) / (before.bars[1].x1 - before.bars[1].x0), 1);
+    const c = placedChords(up.pages[0].strokes)[0];
+    expect(chordName(c)).toBe('D');
+    expect(c.x).toBeGreaterThan(after.bars[1].x0);
   });
 });

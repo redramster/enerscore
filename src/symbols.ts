@@ -64,6 +64,24 @@ function matchAt(strokes: Stroke[], i: number, kind: SymbolKind): PlacedSymbol |
   return { kind, x, y, start: i, count: shape.length };
 }
 
+/** Every placed sign and rest on a page (or only the given kinds), in stroke order. */
+export function placedSymbols(strokes: Stroke[], kinds: readonly SymbolKind[] = KINDS): PlacedSymbol[] {
+  const out: PlacedSymbol[] = [];
+  for (let i = 0; i < strokes.length; i++) {
+    for (const kind of kinds) {
+      const s = matchAt(strokes, i, kind);
+      if (!s) continue;
+      out.push(s);
+      i += s.count - 1;
+      break;
+    }
+  }
+  return out;
+}
+
+/** Every placed ♯, ♭ and ♮ on a page. */
+export const placedSigns = (strokes: Stroke[]) => placedSymbols(strokes, ['sharp', 'flat', 'natural']);
+
 /** The placed sign or rest under a tap, or null. When two are under it, the closer center wins. */
 export function findSymbolAt(strokes: Stroke[], tx: number, ty: number): PlacedSymbol | null {
   let best: { s: PlacedSymbol; d: number } | null = null;

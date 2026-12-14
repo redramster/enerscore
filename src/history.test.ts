@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { History, pageToShow, type Command } from './history';
 import { createScore, type Stroke } from './model';
+import { layout } from './layout';
 
 const stroke = (x: number): Stroke => ({ width: 0.6, points: [x, 0, x, 10] });
 
@@ -259,5 +260,18 @@ describe('transpose', () => {
     expect(score.pages).toEqual(before);
     h.redo(score);
     expect(score.pages).toEqual(after);
+  });
+});
+
+describe('a new page', () => {
+  it('keeps the key of the last line', () => {
+    const s = createScore('Song');
+    const count = layout(s, 0).systems.length;
+    s.pages[0].lines = Array.from({ length: count }, (_, i) => ({ key: i === count - 1 ? -2 : 3 }));
+    new History().exec(s, { type: 'addPage' });
+    expect(s.pages[1].lines?.every(l => l?.key === -2)).toBe(true);
+    const plain = createScore('Song');
+    new History().exec(plain, { type: 'addPage' });
+    expect(plain.pages[1]).toEqual({ strokes: [] });
   });
 });

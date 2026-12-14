@@ -60,6 +60,27 @@ export function transposePitch(p: Pitch, iv: Interval): Pitch {
 
 const fifthsOf = (letter: Letter, alter: number) => FIFTHS[letter] + 7 * alter;
 
+/** The letter index (from C0) of the bottom line of a stave: E4 for a treble clef, G2 for a bass clef. */
+const BOTTOM_LINE: Record<'G' | 'F', number> = { G: 30, F: 18 };
+
+/** The pitch at a stave step (0 is the bottom line, each step is a line or a space up). */
+export function pitchAtStep(step: number, clef: 'G' | 'F', alter: number): Pitch {
+  const index = step + BOTTOM_LINE[clef];
+  return { letter: LETTERS[mod(index, 7)], octave: Math.floor(index / 7), alter };
+}
+
+/** The stave step of a pitch. */
+export function stepOf(p: Pitch, clef: 'G' | 'F'): number {
+  return LETTERS.indexOf(p.letter) + 7 * p.octave - BOTTOM_LINE[clef];
+}
+
+/** What a key signature does to a letter: +1 sharp, -1 flat, 0 nothing. */
+export function keyAlter(letter: Letter, fifths: number): number {
+  if (fifths > 0) return 'FCGDAEB'.indexOf(letter) < fifths ? 1 : 0;
+  if (fifths < 0) return 'BEADGCF'.indexOf(letter) < -fifths ? -1 : 0;
+  return 0;
+}
+
 /** The tonic of a major key, in octave 4. */
 export function keyTonic(fifths: number): Pitch {
   for (const alter of [0, 1, -1, 2, -2]) {

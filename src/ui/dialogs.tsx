@@ -18,11 +18,27 @@ function Overlay({ onClose, children }: { onClose?: () => void; children: ReactN
 
 const hideKeyboard = () => (document.activeElement as HTMLElement | null)?.blur();
 
-export function NewScoreDialog({ onCreate, onCancel }: { onCreate(name: string, arrangement: Arrangement, bars: number): void; onCancel(): void }) {
+/** A key signature as a count of sharps or flats, with the major key it means. */
+function KeyField({ value, onChange }: { value: number; onChange(key: number): void }) {
+  const label = value === 0 ? 'None · C major' : `${Math.abs(value)} ${value > 0 ? '♯' : '♭'} · ${keyName(value)}`;
+  return (
+    <div className="field">
+      <span className="label">Key signature</span>
+      <div className="stepper">
+        <button type="button" aria-label="More flats" disabled={value <= -7} onClick={() => onChange(value - 1)}>♭</button>
+        <span aria-live="polite" className="keyName">{label}</span>
+        <button type="button" aria-label="More sharps" disabled={value >= 7} onClick={() => onChange(value + 1)}>♯</button>
+      </div>
+    </div>
+  );
+}
+
+export function NewScoreDialog({ onCreate, onCancel }: { onCreate(name: string, arrangement: Arrangement, bars: number, key: number): void; onCancel(): void }) {
   const [name, setName] = useState('');
   const [invalid, setInvalid] = useState(false);
   const [arrangement, setArrangement] = useState<Arrangement>('single');
   const [bars, setBars] = useState(String(DEFAULT_BARS));
+  const [key, setKey] = useState(0);
   const nameRef = useRef<HTMLInputElement>(null);
   const barsValue = () => clamp(Math.round(Number(bars)) || DEFAULT_BARS, MIN_BARS, MAX_BARS);
 
@@ -40,7 +56,7 @@ export function NewScoreDialog({ onCreate, onCancel }: { onCreate(name: string, 
       return;
     }
     hideKeyboard();
-    onCreate(trimmed, arrangement, barsValue());
+    onCreate(trimmed, arrangement, barsValue(), key);
   };
 
   const choice = (value: Arrangement, label: string) => (
@@ -86,6 +102,7 @@ export function NewScoreDialog({ onCreate, onCancel }: { onCreate(name: string, 
             <button type="button" aria-label="More bars" onClick={() => setBars(String(clamp(barsValue() + 1, MIN_BARS, MAX_BARS)))}>+</button>
           </div>
         </div>
+        <KeyField value={key} onChange={setKey} />
         <div className="actions">
           <button type="button" className="btn" onClick={onCancel}>Cancel</button>
           <button type="submit" className="btn primary">Create</button>
@@ -299,7 +316,6 @@ export function LineOptionsDialog({
       return next;
     });
   const save = () => onSave({ bars, time: time || undefined, key: key || undefined, bar: perBar.slice(0, bars) });
-  const keyName = key === 0 ? 'None' : `${Math.abs(key)} ${key > 0 ? '♯' : '♭'}`;
   return (
     <Overlay onClose={onCancel}>
       <div className="card lineCard">
@@ -312,14 +328,7 @@ export function LineOptionsDialog({
             <button type="button" aria-label="More bars" disabled={bars >= MAX_BARS} onClick={() => setBars(clamp(bars + 1, MIN_BARS, MAX_BARS))}>+</button>
           </div>
         </div>
-        <div className="field">
-          <span className="label">Key signature</span>
-          <div className="stepper">
-            <button type="button" aria-label="More flats" disabled={key <= -7} onClick={() => setKey(key - 1)}>♭</button>
-            <span aria-live="polite" className="keyName">{keyName}</span>
-            <button type="button" aria-label="More sharps" disabled={key >= 7} onClick={() => setKey(key + 1)}>♯</button>
-          </div>
-        </div>
+        <KeyField value={key} onChange={setKey} />
         <div className="field">
           <span className="label">Time signature</span>
           <div className="timeChoices" role="radiogroup" aria-label="Time signature">
@@ -451,7 +460,7 @@ export function TransposeDialog({ currentKey, onTranspose, onCancel }: { current
         )}
         <p className="note" aria-live="polite">
           {mode === 'interval' && `${up ? 'Up' : 'Down'} ${chosen.semitones} semitone${chosen.semitones === 1 ? '' : 's'}: `}
-          {keyName(currentKey)} → {keyName(result)}. Chord names and key signatures move; notes on the staves come in a next step.
+          {keyName(currentKey)} → {keyName(result)}. Notes, signs, chord names and key signatures move. Beams and slurs are redone in a next step.
         </p>
         <div className="choices">
           <button type="button" className="btn primary" disabled={none} onClick={() => onTranspose(iv)}>Transpose</button>

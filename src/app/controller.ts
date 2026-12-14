@@ -705,8 +705,11 @@ export class AppController {
     }
   }
 
-  createScore(name: string, arrangement: Arrangement, barsPerLine: number): void {
-    void this.addAndOpen(createScore(name, arrangement, barsPerLine), false);
+  createScore(name: string, arrangement: Arrangement, barsPerLine: number, key = 0): void {
+    const score = createScore(name, arrangement, barsPerLine);
+    // The key goes on every line; a page added later takes the key of the last line.
+    if (key) score.pages[0].lines = layout(score, 0).systems.map(() => ({ key }));
+    void this.addAndOpen(score, false);
   }
 
   async importFile(): Promise<void> {

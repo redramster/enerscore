@@ -1,3 +1,4 @@
+import { layout } from './layout';
 import type { LineOptions, Page, Score, Stroke } from './model';
 
 /**
@@ -37,7 +38,15 @@ function apply(score: Score, c: Command): void {
   else if (c.type === 'removePage') score.pages.splice(c.page, 1);
   else if (c.type === 'lineOptions') setLine(score.pages[c.page], c.line, c.after);
   else if (c.type === 'transpose') score.pages = copyPages(c.after);
-  else score.pages.push({ strokes: [] });
+  else score.pages.push(blankPage(score));
+}
+
+/** A new page keeps the key of the last line before it, so the music goes on in its key. */
+function blankPage(score: Score): Page {
+  const key = layout(score, score.pages.length - 1).systems.at(-1)?.key ?? 0;
+  if (!key) return { strokes: [] };
+  const count = layout({ ...score, pages: [...score.pages, { strokes: [] }] }, score.pages.length).systems.length;
+  return { strokes: [], lines: Array.from({ length: count }, () => ({ key })) };
 }
 
 function revert(score: Score, c: Command): void {

@@ -71,7 +71,7 @@ function Dialogs() {
   const close = () => app.closeDialog();
   switch (dialog?.kind) {
     case 'new':
-      return <NewScoreDialog onCreate={(name, arrangement, bars) => app.createScore(name, arrangement, bars)} onCancel={close} />;
+      return <NewScoreDialog onCreate={(name, arrangement, bars, key) => app.createScore(name, arrangement, bars, key)} onCancel={close} />;
     case 'rename':
       return <RenameDialog initial={dialog.entry ? dialog.entry.name : (view.scoreName ?? '')} onRename={name => app.rename(name)} onCancel={close} />;
     case 'row':

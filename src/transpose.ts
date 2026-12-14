@@ -5,9 +5,12 @@
  * sharps or flats.
  */
 import { chordStrokes, placedChords, type Accidental, type Chord, type Root } from './chords';
-import { layout, type SystemLayout } from './layout';
-import { cleanLine, type LineOptions, type Page, type Score } from './model';
-import { spellKeyInterval, transposeKey, transposePitch, type Interval, type Letter } from './pitch';
+import { layout, ledgerLines, STAVE_SPACE as S, type SystemLayout } from './layout';
+import { cleanLine, type LineOptions, type Page, type Score, type Stroke } from './model';
+import { readNotes } from './reading';
+import { signStrokes, type SignKind } from './signs';
+import { placedSymbols } from './symbols';
+import { keyAlter, spellKeyInterval, stepOf, transposeKey, transposePitch, type Interval, type Letter } from './pitch';
 
 const alterOf = (a: Accidental | undefined) => (a === '♭' ? -1 : a === '♯' ? 1 : 0);
 const accidentalOf = (alter: number): Accidental => (alter > 0 ? '♯' : alter < 0 ? '♭' : '');
@@ -44,6 +47,116 @@ function lineOf(systems: SystemLayout[], y: number): number {
 }
 
 /** A transposed copy of the score. The score given is not changed. */
+/** Where a sign goes left of its head, as MusicXML import places it: a flat by its stem, the others by their center. */
+const SIGN_GAP: Record<SignKind, number> = { flat: 3.2, sharp: 2.9, natural: 2.9 };
+const SIGN_OF: Record<number, SignKind> = { 1: 'sharp', [-1]: 'flat', 0: 'natural' };
+
+const shiftBy = (s: Stroke, dx: number, dy: number): Stroke => (dx || dy ? { width: s.width, points: s.points.map((v, i) => v + (i % 2 ? dy : dx)) } : s);
+const sameStroke = (a: Stroke, b: Stroke) => a.width === b.width && a.points.length === b.points.length && a.points.every((v, i) => Math.abs(v - b.points[i]) < 1e-6);
+/** The score file keeps points to 0.01 mm; placed shapes are found by their exact form, so they stay on that grid. */
+const grid = (v: number) => Math.round(v * 100) / 100;
+
+/**
+ * Where an x on a line goes when its key signature gets wider or narrower: the bar lines
+ * move, so a point keeps its place inside its bar. Left of the first bar it stays.
+ */
+function barMap(before: SystemLayout, after: SystemLayout): (x: number) => number {
+  if (before.firstBarX === after.firstBarX) return x => x;
+  return x => {
+    if (x < before.firstBarX) return x;
+    const b = Math.max(0, before.bars.findIndex(bar => x < bar.x1)) || (x >= before.x1 ? before.bars.length - 1 : 0);
+    const from = before.bars[b];
+    const to = after.bars[b] ?? after.bars[after.bars.length - 1];
+    return to.x0 + ((x - from.x0) * (to.x1 - to.x0)) / (from.x1 - from.x0);
+  };
+}
+
+const centerX = (s: Stroke) => {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (let i = 0; i < s.points.length; i += 2) {
+    lo = Math.min(lo, s.points[i]);
+    hi = Math.max(hi, s.points[i]);
+  }
+  return (lo + hi) / 2;
+};
+
+/**
+ * One page, transposed. Every placed note moves to its new pitch: the head, its dot,
+ * stem and flags move, its ledger lines are made for the new place, and each ♯, ♭ or ♮
+ * is written again where the new key and the bar need one. Chord names get their new
+ * names. When a key signature changes width, everything on its line moves with its bar.
+ */
+function transposePage(score: Score, p: number, before: SystemLayout[], after: SystemLayout[], ivs: Interval[], keys: number[]): Stroke[] {
+  const strokes = score.pages[p].strokes;
+  const maps = before.map((sys, i) => barMap(sys, after[i]));
+  const notes = readNotes(score, p, strokes);
+  const moved = notes.map(n => {
+    const pitch = transposePitch(n.pitch, ivs[n.line]);
+    const step = stepOf(pitch, n.clef);
+    return { n, pitch, step, dx: grid(maps[n.line](n.x)) - n.x, dy: -((step - n.step) * S) / 2 };
+  });
+
+  // The signs the new notes need: the notes are in bar order, so a sign earlier in the bar is known.
+  const signs = new Map<number, SignKind>();
+  const inBar = new Map<string, Map<number, number>>();
+  for (const m of moved) {
+    const group = `${m.n.line}/${m.n.stave}/${m.n.bar}`;
+    const state = inBar.get(group) ?? new Map<number, number>();
+    inBar.set(group, state);
+    const given = state.get(m.step) ?? keyAlter(m.pitch.letter, keys[m.n.line]);
+    if (m.pitch.alter !== given) signs.set(m.n.head, SIGN_OF[m.pitch.alter]);
+    state.set(m.step, m.pitch.alter);
+  }
+
+  // What happens to each stroke: dropped, replaced (at a group's first stroke), or moved.
+  const replace = new Map<number, Stroke[]>();
+  const shift = new Map<number, { dx: number; dy: number }>();
+  const done = new Set<number>();
+  const ledgers: Stroke[] = [];
+  for (const { n, dx, dy } of moved) {
+    n.ledgers.forEach(i => done.add(i));
+    if (n.sign) for (let i = n.sign.start; i < n.sign.start + n.sign.count; i++) done.add(i);
+    for (const i of n.parts) shift.set(i, { dx, dy });
+    const x = n.x + dx;
+    const y = n.y + dy;
+    const add: Stroke[] = [shiftBy(strokes[n.head], dx, dy)];
+    const sign = signs.get(n.head);
+    if (sign) add.unshift(...signStrokes(sign, grid(x - SIGN_GAP[sign]), y));
+    for (const l of ledgerLines(score, p, x, y)) {
+      if (ledgers.some(o => sameStroke(o, l))) continue;
+      ledgers.push(l);
+      add.push(l);
+    }
+    replace.set(n.head, add);
+  }
+  for (const c of placedChords(strokes)) {
+    const line = lineOf(before, c.y);
+    replace.set(c.start, chordStrokes(transposeChord(c, ivs[line]), grid(maps[line](c.x)), c.y));
+    for (let i = c.start + 1; i < c.start + c.count; i++) done.add(i);
+  }
+  for (const sym of placedSymbols(strokes)) {
+    if (done.has(sym.start) || replace.has(sym.start)) continue;
+    const dx = grid(maps[lineOf(before, sym.y)](sym.x)) - sym.x;
+    for (let i = sym.start; i < sym.start + sym.count; i++) if (!shift.has(i)) shift.set(i, { dx, dy: 0 });
+  }
+
+  const out: Stroke[] = [];
+  strokes.forEach((s, i) => {
+    const r = replace.get(i);
+    if (r) return void out.push(...r);
+    if (done.has(i)) return;
+    const m = shift.get(i);
+    if (m) return void out.push(shiftBy(s, m.dx, m.dy));
+    // Anything else (hand-drawn ink, beams, arcs) keeps its place in its bar.
+    if (s.points.length < 2) return void out.push(s);
+    const line = lineOf(before, s.points[1]);
+    const cx = centerX(s);
+    out.push(shiftBy(s, maps[line](cx) - cx, 0));
+  });
+  return out;
+}
+
 export function transposeScore(score: Score, iv: Interval): Score {
   const pages: Page[] = score.pages.map((page, p) => {
     const systems = layout(score, p).systems;
@@ -57,15 +170,11 @@ export function transposeScore(score: Score, iv: Interval): Score {
       return cleanLine({ ...(own ?? {}), key: transposeKey(sys.key, iv) || undefined });
     });
 
-    const strokes = page.strokes.slice();
-    // From the end, so each chord's place in the list stays right.
-    for (const c of placedChords(page.strokes).reverse()) {
-      const moved = transposeChord(c, spelled[lineOf(systems, c.y)]);
-      strokes.splice(c.start, c.count, ...chordStrokes(moved, c.x, c.y));
-    }
-    const out: Page = { strokes };
+    const out: Page = { strokes: [] };
     while (lines.length && lines[lines.length - 1] === null) lines.pop();
     if (lines.length) out.lines = lines;
+    const after = layout({ ...score, pages: score.pages.map((pg, k) => (k === p ? out : pg)) }, p).systems;
+    out.strokes = transposePage(score, p, systems, after, spelled, after.map(sys => sys.key));
     return out;
   });
   return { ...score, pages };

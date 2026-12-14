@@ -101,7 +101,7 @@ export function inTitleBox(score: Score, pageIndex: number, x: number, y: number
 const SNAP_REACH = 4 * STAVE_SPACE;
 
 /** The stave whose center is nearest to y, if y is near it (on it, or out to the ledger lines). */
-function nearestStave(score: Score, pageIndex: number, y: number): StaveLayout | null {
+export function nearestStave(score: Score, pageIndex: number, y: number): StaveLayout | null {
   let best: StaveLayout | null = null;
   let bestCenter = Infinity;
   for (const system of layout(score, pageIndex).systems) {
