@@ -1,3 +1,4 @@
+import '@fontsource/libertinus-sans/latin-400.css';
 import logo from './logo.png';
 
 export function Logo() {
