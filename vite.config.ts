@@ -41,7 +41,7 @@ function offline(): Plugin {
       }
       // Vite copies the public folder after this hook, so read it from the source.
       for (const name of fs.readdirSync('public')) {
-        if (name !== 'icon.svg') add(name, fs.readFileSync(path.join('public', name)));
+        add(name, fs.readFileSync(path.join('public', name)));
       }
       const source = fs
         .readFileSync('src/sw.template.js', 'utf8')
