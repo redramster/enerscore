@@ -82,8 +82,8 @@ export type AppView = {
   pageCount: number;
   /** Full screen: no bars, the whole page, and a swipe turns the page. */
   fullScreen: boolean;
-  /** In full screen, for a score opened from a playlist: its place there and the pieces around it. */
-  playlistNav: { name: string; index: number; count: number; prev: string | null; next: string | null } | null;
+  /** In full screen, for a score opened from a playlist: the names of the pieces before and after it. */
+  playlistNav: { prev: string | null; next: string | null } | null;
   /** Where the options button of each line of the page goes, in page units (mm). */
   lineButtons: { line: number; x: number; y: number }[];
   toolKind: ToolKind;
@@ -618,8 +618,7 @@ export class AppController {
   private playlistNav(): AppView['playlistNav'] {
     const at = this.playlistPlace();
     if (!at) return null;
-    const { list, place } = at;
-    return { name: list.name, index: place.index, count: place.count, prev: place.prev?.name ?? null, next: place.next?.name ?? null };
+    return { prev: at.place.prev?.name ?? null, next: at.place.next?.name ?? null };
   }
 
   /** In full screen: moves through the page as a swipe does. */

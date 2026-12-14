@@ -85,12 +85,6 @@ function PlaylistNav() {
       <button type="button" aria-label="Back" title="Back" onClick={() => app.turn('prev')}>
         {Icons.prev}
       </button>
-      <div className="fullNavText">
-        <span className="fullNavName">{view.scoreName}</span>
-        <span className="fullNavSub">
-          {nav.name} · {nav.index + 1} of {nav.count}
-        </span>
-      </div>
       <button type="button" aria-label="Forward" title="Forward" onClick={() => app.turn('next')}>
         {Icons.next}
       </button>
