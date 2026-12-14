@@ -142,7 +142,7 @@ input.invalid { border-color: #c0392b; }
 /* The content column is plain; the dots show only beside it. */
 .libInner {
   box-sizing: border-box; max-width: 768px; min-height: 100%; margin: 0 auto;
-  padding: calc(env(safe-area-inset-top) + 24px) 24px 32px; background: var(--stage);
+  padding: calc(env(safe-area-inset-top) + 24px) 24px 32px; background: #f3f2ee;
   box-shadow: 0 0 32px rgba(40, 30, 60, .06);
 }
 /* The main navigation: text tabs on a line, the open one underlined in purple. */
