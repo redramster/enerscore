@@ -4,6 +4,8 @@
   --muted: #6e6e73;
   --line: #dcdad5;
   --stage: #e9e7e2;
+  /* The lighter warm off-white of the home screen column and the score top bar. */
+  --surface: #f3f2ee;
   --panel: #ffffff;
   --accent: #1d1d1f;
   /* The main action of a dialog: a deep, dark purple. */
@@ -37,7 +39,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
   flex: none; height: calc(var(--bar-h) + env(safe-area-inset-top));
   padding: env(safe-area-inset-top) max(6px, env(safe-area-inset-right)) 0 max(6px, env(safe-area-inset-left));
   display: flex; align-items: center; gap: 2px;
-  background: var(--stage); border-bottom: 1px solid var(--line);
+  background: var(--surface); border-bottom: 1px solid var(--line);
   overflow-x: auto; overflow-y: hidden; touch-action: pan-x; scrollbar-width: none;
 }
 #toolbar::-webkit-scrollbar { display: none; }
@@ -156,7 +158,7 @@ input.invalid { border-color: #c0392b; }
 /* The content column is plain; the dots show only beside it. */
 .libInner {
   box-sizing: border-box; max-width: 768px; min-height: 100%; margin: 0 auto;
-  padding: calc(env(safe-area-inset-top) + 24px) 24px 32px; background: #f3f2ee;
+  padding: calc(env(safe-area-inset-top) + 24px) 24px 32px; background: var(--surface);
   box-shadow: 0 0 32px rgba(40, 30, 60, .06);
 }
 /* The main navigation: text tabs on a line, the open one underlined in purple. */
