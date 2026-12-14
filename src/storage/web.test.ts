@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
-import { createScore, serializeScore } from '../model';
+import { createPdfScore, createScore, serializeScore } from '../model';
 import { scramble } from '../ireal';
 import { readScoreFile } from './web';
 
@@ -44,5 +44,14 @@ describe('readScoreFile', () => {
 
   it('names the files it can open when the file is something else', async () => {
     await expect(readScoreFile(new File(['hello'], 'notes.txt'))).rejects.toThrow(/MusicXML/);
+  });
+
+  it('reads a score file of a PDF with the PDF it carries, and refuses one without it', async () => {
+    const pdf = createPdfScore('Song', 'f', 1);
+    const bytes = new Uint8Array([37, 80, 68, 70, 45, 49]);
+    const read = await readScoreFile(new File([serializeScore(pdf, bytes)], 'Song.score.json'));
+    expect(read.scores[0].name).toBe('Song');
+    expect(read.pdfData).toEqual(bytes);
+    await expect(readScoreFile(new File([serializeScore(pdf)], 'Song.score.json'))).rejects.toThrow(/does not hold the PDF/);
   });
 });

@@ -1,11 +1,9 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
 import {
-  addScore, deleteScore, duplicateScore, exportState, forgetDeleted, listDeleted, listScores, loadRecord, loadScore,
-  clearSync, markExported, putRemote, renameScore, saveScore, setSync,
-  addPlaylist, deletePlaylist, listPlaylists, savePlaylist, addPdf, loadFile,
+  addScore, deleteScore, duplicateScore, exportState, forgetDeleted, listDeleted, listScores, loadRecord, loadScore, clearSync, markExported, putRemote, renameScore, saveScore, setSync, addPlaylist, deletePlaylist, listPlaylists, savePlaylist, addPdf, loadFile, addScoreWithPdf,
 } from './library';
-import { createScore, serializeScore } from './model';
+import { createPdfScore, createScore, serializeScore } from './model';
 
 function sample(name = 'Prelude') {
   const score = createScore(name, 'piano', 3);
@@ -229,6 +227,20 @@ describe('playlists in the library', () => {
 
 describe('imported PDFs', () => {
   const bytes = () => new Uint8Array([37, 80, 68, 70, 45, 49]).buffer;   // "%PDF-1"
+
+  it('stores the PDF of a score file anew, with the strokes and staffs of the file', async () => {
+    const idb = new IDBFactory();
+    const score = createPdfScore('From a file', 'old-file-id', 2);
+    score.pages[0].strokes.push({ width: 0.6, points: [1, 2, 3, 4] });
+    score.pages[0].staves = [{ top: 30, space: 1.8, x0: 15, x1: 190 }];
+    const id = await addScoreWithPdf(score, bytes(), idb, 10);
+    const [entry] = await listScores(idb);
+    expect(entry.file).not.toBe('old-file-id');
+    expect(new Uint8Array((await loadFile(entry.file!, idb))!)).toEqual(new Uint8Array(bytes()));
+    const back = (await loadScore(id, idb))!;
+    expect(back.pages[0].strokes).toHaveLength(1);
+    expect(back.pages[0].staves).toHaveLength(1);
+  });
 
   it('stores the file and a score with a page for each PDF page', async () => {
     const idb = new IDBFactory();

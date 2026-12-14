@@ -3,7 +3,7 @@ import type { Account, AuthState, GoogleAuth } from '../google/auth';
 import { loadGoogle } from '../google/gis';
 import { History, pageToShow, type Command } from '../history';
 import {
-  addPlaylist, addScore, deletePlaylist, deleteScore, duplicateScore, listPlaylists, listScores, loadScore, markExported, renameScore, saveScore, savePlaylist, type Entry, addPdf, loadFile,
+  addPlaylist, addScore, deletePlaylist, deleteScore, duplicateScore, listPlaylists, listScores, loadScore, markExported, renameScore, saveScore, savePlaylist, type Entry, addPdf, addScoreWithPdf, loadFile,
 } from '../library';
 import { moveItem, withScore, withScores, type Playlist } from '../playlists';
 import { layout, ledgerLines, snapToStave } from '../layout';
@@ -931,6 +931,15 @@ export class AppController {
       const picked = await pickScoreFile();
       if (!picked?.scores.length) return;
       // The file is a copy outside the browser, so each score starts as exported.
+      if (picked.pdfData) {
+        // A score file of a PDF carries the PDF: it is stored again and goes on the PDFs tab.
+        const score = picked.scores[0];
+        const id = await addScoreWithPdf(score, picked.pdfData.slice().buffer);
+        await markExported(id);
+        this.libraryTab = 'pdfs';
+        this.openScore(id, (await loadScore(id))!);
+        return;
+      }
       if (!picked.playlist) {
         for (const extra of picked.scores.slice(1)) await markExported(await addScore(extra));
         return await this.addAndOpen(picked.scores[0], true);
@@ -951,7 +960,13 @@ export class AppController {
   }
 
   private async exportFile(id: string, s: Score): Promise<void> {
-    const blob = new Blob([serializeScore(s)], { type: 'application/json' });
+    let pdfData: Uint8Array | undefined;
+    if (s.pdf) {
+      const data = await loadFile(s.pdf.file);
+      if (!data) return window.alert('The PDF of this score is missing from this browser.');
+      pdfData = new Uint8Array(data);
+    }
+    const blob = new Blob([serializeScore(s, pdfData)], { type: 'application/json' });
     if ((await deliver(blob, fileName(s), this.deliverEnv)) === 'cancelled') return;
     // The browser does not report whether the user kept the file.
     await markExported(id);
@@ -973,9 +988,29 @@ export class AppController {
     try {
       // The PDF library is large and loads on first use.
       const { buildPdf } = await import('../pdf');
-      await deliver(buildPdf(s, paper).output('blob'), fileName(s, 'pdf'), this.deliverEnv);
+      const backgrounds = s.pdf ? await this.pdfBackgrounds(s) : undefined;
+      if (s.pdf && !backgrounds) return;
+      await deliver(buildPdf(s, paper, { backgrounds: backgrounds ?? undefined }).output('blob'), fileName(s, 'pdf'), this.deliverEnv);
     } catch (err) {
       window.alert(`Could not make the PDF. ${err instanceof Error ? err.message : ''}`);
+    }
+  }
+
+  /** Pictures of the pages of a score made from a PDF, for its exported PDF; null after telling the user why not. */
+  private async pdfBackgrounds(s: Score): Promise<{ jpeg: string; box: { x: number; y: number; w: number; h: number } }[] | null> {
+    const data = await loadFile(s.pdf!.file);
+    if (!data) {
+      window.alert('The PDF of this score is missing from this browser.');
+      return null;
+    }
+    const pages = await openPdf(data);
+    try {
+      const out = [];
+      // 8 pixels per mm is about 200 dpi: sharp in print, about 0.5 MB a page.
+      for (let i = 0; i < Math.min(pages.count, s.pages.length); i++) out.push(await pages.jpeg(i, 8));
+      return out;
+    } finally {
+      pages.destroy();
     }
   }
 

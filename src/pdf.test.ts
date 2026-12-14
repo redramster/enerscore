@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { layout } from './layout';
-import { createScore } from './model';
+import { createPdfScore, createScore } from './model';
 import { buildPdf, pageTransform, plainText } from './pdf';
 
 const MM = 72 / 25.4;   // PDF points per mm
@@ -82,5 +82,30 @@ describe('buildPdf', () => {
     const [page1, page2] = pageStreams(buildPdf(sample(), 'a4', { text: plainText, compress: false }).output());
     expect(page1).toContain('(Prelude) Tj');
     expect(page2).not.toContain('(Prelude) Tj');
+  });
+});
+
+describe('a PDF score', () => {
+  // A 1 x 1 white JPEG.
+  const JPEG =
+    'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k=';
+
+  it('puts the picture of each page under the ink, at its place on the paper', () => {
+    const score = createPdfScore('Song', 'f', 2);
+    score.pages[0].strokes.push({ width: 0.6, points: [20, 100, 40, 110] });
+    const box = { x: 0, y: 12.6, w: 210, h: 271.8 };
+    const pdf = buildPdf(score, 'a4', { text: plainText, compress: false, backgrounds: [{ jpeg: JPEG, box }, null] }).output();
+    const streams = pageStreams(pdf);
+    // Page 1 draws the image (Do) before the ink; page 2 has no image.
+    expect(streams[0]).toMatch(/\/I\d+ Do/);
+    expect(streams[0].indexOf(' Do')).toBeLessThan(streams[0].indexOf(' m'));
+    // Full width, 271.8 mm high, 12.6 mm from the top: placed from the bottom left in points.
+    const [w, h, , y] = streams[0].match(/([\d.]+) 0 0 ([\d.]+) ([\d.]+) ([\d.]+) cm\s*\/I\d+ Do/)!.slice(1).map(Number);
+    expect(w).toBeCloseTo(210 * MM, 2);
+    expect(h).toBeCloseTo(271.8 * MM, 2);
+    expect(y).toBeCloseTo((297 - 12.6 - 271.8) * MM, 2);
+    expect(streams[1]).not.toMatch(/ Do/);
+    // No staves or title of ours on a PDF page.
+    expect(pdf).not.toContain('(Song) Tj');
   });
 });

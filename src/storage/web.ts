@@ -1,4 +1,4 @@
-import { parseScore, type Score } from '../model';
+import { parseScoreFile, type Score } from '../model';
 import { irealPlaylistName, isIReal, readIReal } from '../ireal';
 import { readMusicXml, unzipMxl } from '../musicxml';
 
@@ -19,7 +19,8 @@ export function downloadBlob(blob: Blob, name: string): void {
 
 /** Lets the user pick a score file. Resolves with null when the user cancels. Rejects when the file is not a score. */
 /** The scores of a picked file, and the name of the playlist they came in, if any. */
-export type Imported = { scores: Score[]; playlist: string | null };
+/** pdfData: the PDF that a score file of a PDF carries (one score only). */
+export type Imported = { scores: Score[]; playlist: string | null; pdfData?: Uint8Array };
 
 /** Asks the user for a file of these types; null when the user cancels. */
 export function pickFile(accept: string): Promise<File | null> {
@@ -77,9 +78,12 @@ export async function readScoreFile(file: File): Promise<Imported> {
     return { scores, playlist };
   }
   if (/\.(musicxml|xml)$/i.test(file.name) || text.trimStart().startsWith('<?xml') || text.includes('<score-partwise')) return one(readMusicXml(text, file.name));
+  let parsed: ReturnType<typeof parseScoreFile>;
   try {
-    return one(parseScore(text));
+    parsed = parseScoreFile(text);
   } catch {
     throw new Error('Choose an Enerscore score file (.json), a MusicXML file (.musicxml, .xml, .mxl) or an iReal Pro song (.html).');
   }
+  if (parsed.score.pdf && !parsed.pdfData) throw new Error('This score file is of a PDF but does not hold the PDF.');
+  return { ...one(parsed.score), ...(parsed.pdfData ? { pdfData: parsed.pdfData } : {}) };
 }

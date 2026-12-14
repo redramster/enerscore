@@ -113,6 +113,22 @@ export class PdfPages {
   }
 
   /**
+   * Page `index` as a JPEG at `pxPerMm` pixels per mm of the A4 page, and where it sits on
+   * the A4 page, for an exported PDF. Apart from the screen drawings.
+   */
+  async jpeg(index: number, pxPerMm: number): Promise<{ jpeg: string; box: Box }> {
+    const page = await this.doc.getPage(index + 1);
+    const base = page.getViewport({ scale: 1 });
+    const box = fitPage(base.width, base.height);
+    const viewport = page.getViewport({ scale: (pxPerMm * box.w) / base.width });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height);
+    await page.render({ canvas, viewport }).promise;
+    return { jpeg: canvas.toDataURL('image/jpeg', 0.85), box };
+  }
+
+  /**
    * The five-line staffs on page `index`, in page units (mm on the A4 page). The page is
    * drawn in grey at DETECT_PX pixels per mm for this, apart from the screen drawings.
    * A tilted page gives none (see detectStaffs).

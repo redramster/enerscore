@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createPdfScore, createScore, fileName, parseScore, serializeScore } from './model';
+import { createPdfScore, createScore, fileName, parseScore, parseScoreFile, serializeScore } from './model';
 
 describe('createScore', () => {
   it('defaults to one stave, four bars per line and one empty page', () => {
@@ -102,5 +102,20 @@ describe('PDF staffs and the music tools switch', () => {
     expect(back.pages[1].staves).toEqual([]);
     expect(back.pages[2].staves).toBeUndefined();
     expect(back.pdf).toEqual({ file: 'f', tools: false });
+  });
+});
+
+describe('a score file that carries its PDF', () => {
+  it('keeps the PDF bytes through a save and a read', () => {
+    const score = createPdfScore('P', 'f', 1);
+    const bytes = new Uint8Array(70000).map((_, i) => (i * 7) % 256);
+    const { score: back, pdfData } = parseScoreFile(serializeScore(score, bytes));
+    expect(back.pdf?.file).toBe('f');
+    expect(pdfData).toEqual(bytes);
+  });
+
+  it('has no PDF bytes for a plain score or a PDF score without them', () => {
+    expect(parseScoreFile(serializeScore(createScore('S'))).pdfData).toBeNull();
+    expect(parseScoreFile(serializeScore(createPdfScore('P', 'f', 1))).pdfData).toBeNull();
   });
 });

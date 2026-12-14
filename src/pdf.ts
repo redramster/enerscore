@@ -89,14 +89,26 @@ export const browserText: TextPainterFactory = (doc, { s, ox, oy }) => (t: TextL
   doc.addImage(canvas, 'PNG', ox + (t.x - width / 2) * s, oy + (t.y - ascent) * s, width * s, (ascent + descent) * s, undefined, 'FAST');
 };
 
-/** One PDF page per score page. A4 is drawn one to one. Letter scales the A4 page to fit. */
-export function buildPdf(score: Score, paper: Paper, options: { text?: TextPainterFactory; compress?: boolean } = {}): jsPDF {
+/** A picture of an imported PDF page (a JPEG data URL) and where it sits on the A4 page, mm. */
+export type Background = { jpeg: string; box: { x: number; y: number; w: number; h: number } };
+
+/**
+ * One PDF page per score page. A4 is drawn one to one. Letter scales the A4 page to fit.
+ * backgrounds[i], for a score made from a PDF, is a picture of its page i, drawn under the ink.
+ */
+export function buildPdf(
+  score: Score,
+  paper: Paper,
+  options: { text?: TextPainterFactory; compress?: boolean; backgrounds?: (Background | null)[] } = {},
+): jsPDF {
   const t = pageTransform(paper);
   const doc = new jsPDF({ unit: 'mm', format: [t.width, t.height], orientation: 'portrait', compress: options.compress ?? true });
   doc.setProperties({ title: score.name });
   const text = (options.text ?? browserText)(doc, t);
   score.pages.forEach((_, i) => {
     if (i > 0) doc.addPage([t.width, t.height], 'portrait');
+    const bg = options.backgrounds?.[i];
+    if (bg) doc.addImage(bg.jpeg, 'JPEG', t.ox + bg.box.x * t.s, t.oy + bg.box.y * t.s, bg.box.w * t.s, bg.box.h * t.s, undefined, 'FAST');
     drawPage(transformed(doc.context2d as unknown as DrawContext, t), score, i, text);
   });
   return doc;

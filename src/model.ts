@@ -55,7 +55,11 @@ export function createPdfScore(name: string, file: string, pageCount: number): S
 
 const round = (v: number) => Math.round(v * 100) / 100;
 
-export function serializeScore(score: Score): string {
+/**
+ * The score as a file. pdfData: for a score made from a PDF, the PDF itself, so the file
+ * holds everything (base64 in pdf.data). The browser's copy keeps only a reference.
+ */
+export function serializeScore(score: Score, pdfData?: Uint8Array): string {
   return JSON.stringify({
     version: 1,
     name: score.name,
@@ -67,8 +71,41 @@ export function serializeScore(score: Score): string {
       const staves = p.staves?.map(st => ({ top: round(st.top), space: round(st.space), x0: round(st.x0), x1: round(st.x1) }));
       return { strokes, ...(lines ? { lines } : {}), ...(staves ? { staves } : {}) };
     }),
-    ...(score.pdf ? { pdf: { file: score.pdf.file, ...(score.pdf.tools === false ? { tools: false as const } : {}) } } : {}),
+    ...(score.pdf
+      ? { pdf: { file: score.pdf.file, ...(score.pdf.tools === false ? { tools: false as const } : {}), ...(pdfData ? { data: toBase64(pdfData) } : {}) } }
+      : {}),
   });
+}
+
+/** Reads a score file and the PDF it carries, if any. */
+export function parseScoreFile(text: string): { score: Score; pdfData: Uint8Array | null } {
+  const score = parseScore(text);
+  let pdfData: Uint8Array | null = null;
+  if (score.pdf) {
+    const data = JSON.parse(text).pdf?.data;
+    if (typeof data === 'string') {
+      try {
+        pdfData = fromBase64(data);
+      } catch {
+        throw new Error('The PDF in this score file is damaged.');
+      }
+    }
+  }
+  return { score, pdfData };
+}
+
+function toBase64(bytes: Uint8Array): string {
+  let text = '';
+  const CHUNK = 0x8000;   // String.fromCharCode takes a limited number of arguments
+  for (let i = 0; i < bytes.length; i += CHUNK) text += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  return btoa(text);
+}
+
+function fromBase64(data: string): Uint8Array {
+  const text = atob(data);
+  const bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+  return bytes;
 }
 
 function isValidPoints(points: unknown): points is number[] {

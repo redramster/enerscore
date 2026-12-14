@@ -219,6 +219,13 @@ export async function addPdf(name: string, data: ArrayBuffer, pageCount: number,
   return addScore(createPdfScore(name, file, pageCount), idb, now);
 }
 
+/** Adds a score made from a PDF, with its PDF, as from a score file: the PDF is stored anew. */
+export async function addScoreWithPdf(score: Score, data: ArrayBuffer, idb: IDBFactory = indexedDB, now = Date.now()): Promise<string> {
+  const file = crypto.randomUUID();
+  await withStore(idb, 'readwrite', s => s.put({ id: file, data }), FILES);
+  return addScore({ ...score, pdf: { ...score.pdf, file } }, idb, now);
+}
+
 /** The bytes of a stored PDF, or null when it is gone. */
 export async function loadFile(file: string, idb: IDBFactory = indexedDB): Promise<ArrayBuffer | null> {
   const record = await withStore<{ id: string; data: ArrayBuffer } | undefined>(idb, 'readonly', s => s.get(file), FILES);

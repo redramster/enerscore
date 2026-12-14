@@ -195,7 +195,7 @@ export function RowDialog({ entry, playlist, onAction, onCancel }: { entry: Entr
         <h2>{entry.name}</h2>
         <div className="choices">
           {/* A PDF cannot be exported yet. */}
-          {ROW_ACTIONS.filter(a => !entry.file || (a.action !== 'export' && a.action !== 'pdf')).map(({ action, label, className }) => (
+          {ROW_ACTIONS.map(({ action, label, className }) => (
             <button key={action} type="button" className={`btn${className ? ` ${className}` : ''}`} onClick={() => onAction(action)}>
               {label}
             </button>
