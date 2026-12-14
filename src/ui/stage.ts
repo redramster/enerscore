@@ -206,6 +206,11 @@ export class Stage {
    * through the page staff by staff (see nextView); at the end it turns the page. Going
    * back to the previous page shows its end.
    */
+  /** Moves through the page as a page-turn swipe does. */
+  turn(direction: 'next' | 'prev'): void {
+    this.swipeTo(direction);
+  }
+
   private swipeTo(direction: 'next' | 'prev'): void {
     const score = this.host.score();
     if (!score) return;

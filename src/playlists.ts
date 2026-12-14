@@ -39,6 +39,14 @@ export function playlistItems<T extends { id: string }>(list: Playlist, entries:
   return list.scoreIds.map(id => byId.get(id)).filter((e): e is T => e !== undefined);
 }
 
+/** Where a score is in a playlist, and the scores before and after it. Null when the score is not in it. */
+export function placeInPlaylist<T extends { id: string }>(list: Playlist, entries: T[], id: string): { index: number; count: number; prev: T | null; next: T | null } | null {
+  const items = playlistItems(list, entries);
+  const index = items.findIndex(e => e.id === id);
+  if (index < 0) return null;
+  return { index, count: items.length, prev: items[index - 1] ?? null, next: items[index + 1] ?? null };
+}
+
 /** Text for comparing in a search: no case, and no accents (é matches e). */
 const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
 

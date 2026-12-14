@@ -5,7 +5,7 @@ import { History, pageToShow, type Command } from '../history';
 import {
   addPlaylist, addScore, deletePlaylist, deleteScore, duplicateScore, listPlaylists, listScores, loadScore, markExported, renameScore, saveScore, savePlaylist, type Entry, addPdf, addScoreWithPdf, loadFile,
 } from '../library';
-import { moveItem, withScore, withScores, type Playlist } from '../playlists';
+import { moveItem, placeInPlaylist, withScore, withScores, type Playlist } from '../playlists';
 import { layout, ledgerLines, snapToStave } from '../layout';
 import { cleanLine, createScore, fileName, PEN_WIDTHS, serializeScore, type Arrangement, type LineOptions, type Score } from '../model';
 import { changeNote, findNoteAt, kindForTaps, noteStrokes } from '../notes';
@@ -82,6 +82,8 @@ export type AppView = {
   pageCount: number;
   /** Full screen: no bars, the whole page, and a swipe turns the page. */
   fullScreen: boolean;
+  /** In full screen, for a score opened from a playlist: its place there and the pieces around it. */
+  playlistNav: { name: string; index: number; count: number; prev: string | null; next: string | null } | null;
   /** Where the options button of each line of the page goes, in page units (mm). */
   lineButtons: { line: number; x: number; y: number }[];
   toolKind: ToolKind;
@@ -199,6 +201,7 @@ export class AppController {
       pageIndex: this.pageIndex,
       pageCount: s?.pages.length ?? 0,
       fullScreen: this.fullScreen,
+      playlistNav: this.playlistNav(),
       lineButtons: s && !s.pdf && !this.fullScreen ? layout(s, this.pageIndex).systems.map((sys, line) => ({ line, x: sys.x0 - 7, y: (sys.top + sys.bottom) / 2 })) : [],
       toolKind: this.toolKind,
       penIndex: this.penIndex,
@@ -601,6 +604,40 @@ export class AppController {
       // The browser has no full screen for pages (an iPhone, or the app on the Home Screen). The bars are hidden anyway.
     }
     // The stage is larger once the bars are gone.
+    requestAnimationFrame(() => this.stage?.refit());
+  }
+
+  /** The open playlist and the place of the open score in it, while a score from a playlist is in full screen. */
+  private playlistPlace() {
+    if (!this.fullScreen || this.screen !== 'editor' || this.libraryTab !== 'playlists' || !this.currentId) return null;
+    const list = this.playlists.find(p => p.id === this.openPlaylistId);
+    const place = list ? placeInPlaylist(list, this.entries, this.currentId) : null;
+    return list && place ? { list, place } : null;
+  }
+
+  private playlistNav(): AppView['playlistNav'] {
+    const at = this.playlistPlace();
+    if (!at) return null;
+    const { list, place } = at;
+    return { name: list.name, index: place.index, count: place.count, prev: place.prev?.name ?? null, next: place.next?.name ?? null };
+  }
+
+  /** In full screen: moves through the page as a swipe does. */
+  turn(direction: 'next' | 'prev'): void {
+    this.stage?.turn(direction);
+  }
+
+  /** Opens the previous or next piece of the playlist, still in full screen. */
+  async openPiece(direction: 'next' | 'prev'): Promise<void> {
+    const at = this.playlistPlace();
+    const target = direction === 'next' ? at?.place.next : at?.place.prev;
+    if (!target) return;
+    this.stage?.finishInput();
+    this.readLetterNow();
+    await this.saver.flush();
+    const stored = await loadScore(target.id);
+    if (!stored) return this.showNotice('The browser cannot read this score.');
+    this.openScore(target.id, stored);
     requestAnimationFrame(() => this.stage?.refit());
   }
 

@@ -57,6 +57,7 @@ function Shell() {
         )}
         {view.fullScreen && (
           <>
+            {view.playlistNav && <PlaylistNav />}
             <button type="button" className="exitFull" title="Leave full screen" aria-label="Leave full screen" onClick={() => app.exitFullScreen()}>
               {Icons.collapse}
             </button>
@@ -69,6 +70,34 @@ function Shell() {
       </div>
       <Dialogs />
     </>
+  );
+}
+
+/** In full screen, for a score from a playlist: turn the page, or go to the previous or next piece. */
+function PlaylistNav() {
+  const [view, app] = useApp();
+  const nav = view.playlistNav!;
+  return (
+    <div className="fullNav" role="toolbar" aria-label="Playlist">
+      <button type="button" aria-label="Previous piece" title={nav.prev ? `Previous piece: ${nav.prev}` : 'This is the first piece'} disabled={!nav.prev} onClick={() => void app.openPiece('prev')}>
+        {Icons.prevPiece}
+      </button>
+      <button type="button" aria-label="Back" title="Back" onClick={() => app.turn('prev')}>
+        {Icons.prev}
+      </button>
+      <div className="fullNavText">
+        <span className="fullNavName">{view.scoreName}</span>
+        <span className="fullNavSub">
+          {nav.name} · {nav.index + 1} of {nav.count}
+        </span>
+      </div>
+      <button type="button" aria-label="Forward" title="Forward" onClick={() => app.turn('next')}>
+        {Icons.next}
+      </button>
+      <button type="button" aria-label="Next piece" title={nav.next ? `Next piece: ${nav.next}` : 'This is the last piece'} disabled={!nav.next} onClick={() => void app.openPiece('next')}>
+        {Icons.nextPiece}
+      </button>
+    </div>
   );
 }
 

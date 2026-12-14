@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchesSearch, moveItem, playlistItems, withScore, withScores, type Playlist } from './playlists';
+import { matchesSearch, moveItem, placeInPlaylist, playlistItems, withScore, withScores, type Playlist } from './playlists';
 
 const list: Playlist = { id: 'p', name: 'Gig', scoreIds: ['a', 'b', 'c'], updatedAt: 1 };
 
@@ -33,5 +33,23 @@ describe('playlists', () => {
     expect(matchesSearch('אקדא', 'אק')).toBe(true);
     expect(matchesSearch('Clair de Lune', 'moon')).toBe(false);
     expect(matchesSearch('Anything', '  ')).toBe(true);
+  });
+});
+
+describe('placeInPlaylist', () => {
+  const list: Playlist = { id: 'p', name: 'Gig', scoreIds: ['a', 'gone', 'b', 'c'], updatedAt: 0 };
+  const entries = [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'x' }];
+
+  it('gives the scores before and after, skipping deleted scores', () => {
+    expect(placeInPlaylist(list, entries, 'b')).toEqual({ index: 1, count: 3, prev: { id: 'a' }, next: { id: 'c' } });
+  });
+
+  it('has no score before the first or after the last', () => {
+    expect(placeInPlaylist(list, entries, 'a')).toMatchObject({ index: 0, prev: null, next: { id: 'b' } });
+    expect(placeInPlaylist(list, entries, 'c')).toMatchObject({ index: 2, prev: { id: 'b' }, next: null });
+  });
+
+  it('is null for a score that is not in the playlist', () => {
+    expect(placeInPlaylist(list, entries, 'x')).toBeNull();
   });
 });

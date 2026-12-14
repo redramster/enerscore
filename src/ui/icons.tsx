@@ -24,6 +24,9 @@ export const Icons = {
   redo: icon(<><path d="M16 5l5 5-5 5" /><path d="M21 10H10a5 5 0 0 0 0 10h3" /></>),
   prev: icon(<path d="M15 5l-7 7 7 7" />),
   next: icon(<path d="M9 5l7 7-7 7" />),
+  /** Previous and next piece: a bar and a triangle, as on a music player. */
+  prevPiece: icon(<><path d="M6.5 5.5v13" /><path d="M18 6.5v11l-8.5-5.5z" /></>),
+  nextPiece: icon(<><path d="M17.5 5.5v13" /><path d="M6 6.5v11l8.5-5.5z" /></>),
   addPage: icon(<><path d="M6 3h8l4 4v14H6z" /><path d="M12 10.5v6M9 13.5h6" /></>),
   removePage: icon(<><path d="M6 3h8l4 4v14H6z" /><path d="M9 13.5h6" /></>),
   qr: icon(<><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><path d="M14 14h2v2M20 14v2M14 20h2M18 18h2v2" /></>),
