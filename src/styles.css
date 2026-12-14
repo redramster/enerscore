@@ -37,7 +37,7 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
   flex: none; height: calc(var(--bar-h) + env(safe-area-inset-top));
   padding: env(safe-area-inset-top) max(6px, env(safe-area-inset-right)) 0 max(6px, env(safe-area-inset-left));
   display: flex; align-items: center; gap: 2px;
-  background: var(--panel); border-bottom: 1px solid var(--line);
+  background: var(--stage); border-bottom: 1px solid var(--line);
   overflow-x: auto; overflow-y: hidden; touch-action: pan-x; scrollbar-width: none;
 }
 #toolbar::-webkit-scrollbar { display: none; }
