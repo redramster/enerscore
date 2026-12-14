@@ -278,12 +278,12 @@ input.invalid { border-color: #c0392b; }
 }
 .exitFull:hover { opacity: 1; }
 .exitFull svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.notice {
+.toast {
   position: fixed; z-index: 40; bottom: calc(72px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
   max-width: calc(100vw - 32px); padding: 8px 16px; border-radius: 12px; background: rgba(31,31,29,.88); color: #fff; font-size: 14px; text-align: center;
   pointer-events: none;
 }
-#app.full .notice { bottom: calc(44px + env(safe-area-inset-bottom)); }
+#app.full .toast { bottom: calc(44px + env(safe-area-inset-bottom)); }
 
 .fullPage {
   position: fixed; z-index: 30; bottom: calc(10px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);

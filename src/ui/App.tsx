@@ -49,7 +49,7 @@ function Shell() {
         </div>
         {!view.fullScreen && <Tools />}
         {view.notice && (
-          <div className="notice" role="status">
+          <div className="toast" role="status">
             {view.notice}
           </div>
         )}
