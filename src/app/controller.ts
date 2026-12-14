@@ -10,13 +10,11 @@ import { layout, ledgerLines, snapToStave } from '../layout';
 import { cleanLine, createScore, fileName, PEN_WIDTHS, serializeScore, type Arrangement, type LineOptions, type Score } from '../model';
 import { changeNote, findNoteAt, kindForTaps, noteStrokes } from '../notes';
 import { dropNote, moveNote, noteParts, shiftStrokes, type NoteParts } from '../notemove';
-import { arcFor, findArcAt, toggleTriplet } from '../arcs';
-import { beamFor, changeBeams, findBeamAt } from '../beams';
+import { findArcAt, toggleTriplet } from '../arcs';
+import { changeBeams, findBeamAt } from '../beams';
 import { changeFlags, findStemAt } from '../flags';
-import { recognizeRest, restStrokes } from '../rests';
-import { recognizeSign, signStrokes } from '../signs';
 import { changeSymbol, findSymbolAt } from '../symbols';
-import { stemFor } from '../stems';
+import { penDot, penStroke } from '../pen';
 import { handDrawnStrokes, handDrawnText, scoreKey, transposeReport } from '../transpose';
 import { keyName, type Interval } from '../pitch';
 import { chordStrokes, findChordAt, nextSuffix, placedChords, setAccidental, setBass, setSuffix, type Accidental, type Bass, type PlacedChord } from '../chords';
@@ -219,16 +217,7 @@ export class AppController {
         this.toolKind === 'eraser' ? { kind: 'eraser' } : { kind: 'pen', width: PEN_WIDTHS[this.toolKind === 'chord' ? 1 : this.penIndex] },
       strokeDone: drawn => {
         if (this.toolKind === 'chord') return this.letterStroke(drawn);
-        const page = this.pageIndex;
-        const pageStrokes = this.score!.pages[page].strokes;
-        // The first shape that the stroke matches replaces it. Lines that join notes come first.
-        const line = stemFor(drawn, pageStrokes) ?? beamFor(drawn, pageStrokes);
-        const arc = line ? null : arcFor(drawn, pageStrokes);
-        const sign = line || arc ? null : recognizeSign(drawn);
-        const rest = line || arc || sign ? null : recognizeRest(drawn);
-        // A flat or sharp sits on its pitch, like a note.
-        const shape = arc ?? (sign ? signStrokes(sign.kind, sign.x, snapToStave(this.score!, page, sign.y)) : rest ? restStrokes('quarter', rest.x, rest.y) : null);
-        this.history.exec(this.score!, shape ? { type: 'addStrokes', page, strokes: shape } : { type: 'addStroke', page, stroke: line ?? drawn });
+        this.history.exec(this.score!, penStroke(this.score!, this.pageIndex, drawn));
         this.changed();
       },
       eraseDone: (before, after) => {
@@ -332,6 +321,11 @@ export class AppController {
     if (!s) return;
     if (this.toolKind === 'chord') return this.chordTapped(x, y);
     const page = this.pageIndex;
+    if (s.pdf) {
+      this.history.exec(s, penDot(page, x, y, PEN_WIDTHS[this.penIndex]));
+      this.changed();
+      return;
+    }
     const prev = this.note;
     if (repeat && prev) {
       const taps = prev.taps + 1;
@@ -382,7 +376,7 @@ export class AppController {
     const s = this.score;
     if (!s || this.toolKind === 'eraser') return null;
     const strokes = s.pages[this.pageIndex].strokes;
-    if (this.toolKind === 'pen') {
+    if (this.toolKind === 'pen' && !s.pdf) {
       const note = noteParts(strokes, s, this.pageIndex, x, y);
       if (note) return { note, places: note.moving };
     }
