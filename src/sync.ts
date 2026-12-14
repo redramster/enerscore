@@ -1,4 +1,5 @@
 import type { Deleted, SyncInfo } from './library';
+import { mergePlaylists, parsePlaylists, playlistsText, type PlaylistState } from './playlistSync';
 
 /** A score file in Drive. rev changes when the content changes. */
 export type Remote = { fileId: string; scoreId: string; rev: string; modifiedAt: number };
@@ -61,6 +62,8 @@ export type SyncDrive = {
   create(scoreId: string, name: string, text: string): Promise<{ fileId: string; rev: string }>;
   update(fileId: string, name: string, text: string): Promise<{ fileId: string; rev: string }>;
   trash(fileId: string): Promise<void>;
+  listPlaylistFiles(): Promise<string[]>;
+  savePlaylists(fileId: string | null, text: string): Promise<string>;
 };
 
 export type SyncStore = {
@@ -76,6 +79,9 @@ export type SyncStore = {
   pdfs(): Promise<LocalPdf[]>;
   loadPdf(file: string): Promise<ArrayBuffer | null>;
   putPdf(file: string, data: ArrayBuffer): Promise<void>;
+  playlistState(): Promise<PlaylistState>;
+  /** Stores the merged playlists; true when something here changed. */
+  applyPlaylists(before: PlaylistState, after: PlaylistState): Promise<boolean>;
 };
 
 /**
@@ -132,7 +138,36 @@ export class Syncer {
       }
     }
     await this.syncPdfs(result);
+    await this.syncPlaylists(result);
     return result;
+  }
+
+  /**
+   * All playlists travel in one Drive file. Each run merges it with the playlists here (see
+   * mergePlaylists), stores the result on both sides, and trashes a second file that two
+   * devices made at the same time.
+   */
+  private async syncPlaylists(result: SyncResult): Promise<void> {
+    try {
+      const files = await this.drive.listPlaylistFiles();
+      let there: PlaylistState = { playlists: [], deleted: [] };
+      let firstText: string | null = null;
+      for (const fileId of files) {
+        const text = await this.drive.download(fileId);
+        firstText ??= text;
+        there = mergePlaylists(there, parsePlaylists(text), this.now());
+      }
+      const here = await this.store.playlistState();
+      const merged = mergePlaylists(here, there, this.now());
+      await this.store.applyPlaylists(here, merged);
+      const text = playlistsText(merged);
+      const empty = !merged.playlists.length && !merged.deleted.length;
+      if (text !== firstText && !(empty && !files.length)) await this.drive.savePlaylists(files[0] ?? null, text);
+      for (const extra of files.slice(1)) await this.drive.trash(extra);
+    } catch (err) {
+      if (this.fatal(err)) throw err;
+      result.errors.push(err instanceof Error ? err.message : String(err));
+    }
   }
 
   /**

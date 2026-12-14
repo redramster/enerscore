@@ -906,6 +906,7 @@ export class AppController {
       this.storageFailed();
     }
     await this.refreshLibrary();
+    this.sync.request(2000);
   }
 
   /** Names a new playlist or renames one, from the name dialog. */
@@ -923,6 +924,7 @@ export class AppController {
       this.storageFailed();
     }
     await this.refreshLibrary();
+    this.sync.request(2000);
   }
 
   async deletePlaylist(list: Playlist): Promise<void> {
@@ -931,6 +933,7 @@ export class AppController {
     await deletePlaylist(list.id);
     if (this.openPlaylistId === list.id) this.openPlaylistId = null;
     await this.refreshLibrary();
+    this.sync.request(2000);
   }
 
   /** Puts the score in the playlist, at its end, or takes it out. */
@@ -1026,6 +1029,7 @@ export class AppController {
       const list = await addPlaylist(picked.playlist, ids);
       await this.refreshLibrary();
       this.showPlaylist(list.id);
+      this.sync.request();
     } catch (err) {
       window.alert(`Could not open this file. ${err instanceof Error ? err.message : ''}`);
     }

@@ -1,7 +1,7 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
 import {
-  addScore, deleteScore, duplicateScore, exportState, forgetDeleted, listDeleted, listScores, loadRecord, loadScore, clearSync, markExported, putRemote, renameScore, saveScore, setSync, addPlaylist, deletePlaylist, listPlaylists, savePlaylist, addPdf, loadFile, addScoreWithPdf, hasFile, putFile,
+  addScore, deleteScore, duplicateScore, exportState, forgetDeleted, listDeleted, listScores, loadRecord, loadScore, clearSync, markExported, putRemote, renameScore, saveScore, setSync, addPlaylist, applyPlaylists, deletePlaylist, listPlaylists, playlistState, savePlaylist, addPdf, loadFile, addScoreWithPdf, hasFile, putFile,
 } from './library';
 import { createPdfScore, createScore, serializeScore } from './model';
 
@@ -275,5 +275,30 @@ describe('imported PDFs', () => {
     const idb = new IDBFactory();
     await addScore(createScore('Plain'), idb);
     expect((await listScores(idb))[0].file).toBeNull();
+  });
+});
+
+describe('playlists for sync', () => {
+  it('keeps a mark for a deleted playlist, which the list does not show', async () => {
+    const idb = new IDBFactory();
+    const gig = await addPlaylist('Gig', [], idb, 1);
+    await deletePlaylist(gig.id, idb, 5);
+    expect(await listPlaylists(idb)).toEqual([]);
+    expect(await playlistState(idb)).toEqual({ playlists: [], deleted: [{ id: gig.id, deletedAt: 5 }] });
+  });
+
+  it('stores the merged playlists, but not over a change made during the sync', async () => {
+    const idb = new IDBFactory();
+    const a = await addPlaylist('A', [], idb, 1);
+    const b = await addPlaylist('B', [], idb, 1);
+    const before = await playlistState(idb);
+    // During the sync the user renames B.
+    await savePlaylist({ ...b, name: 'B2', updatedAt: 3 }, idb);
+    const after = { playlists: [{ ...a, name: 'A from Drive', updatedAt: 2 }, { ...b, name: 'B from Drive', updatedAt: 2 }, { id: 'c', name: 'C', scoreIds: [], updatedAt: 2 }], deleted: [] };
+    expect(await applyPlaylists(before, after, idb)).toBe(true);
+    expect((await listPlaylists(idb)).map(p => p.name)).toEqual(['A from Drive', 'B2', 'C']);
+    // Nothing to change the second time.
+    const now = await playlistState(idb);
+    expect(await applyPlaylists(now, now, idb)).toBe(false);
   });
 });

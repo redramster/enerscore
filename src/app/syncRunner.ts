@@ -1,6 +1,6 @@
 import type { GoogleAuth } from '../google/auth';
 import { AuthExpired, Drive } from '../google/drive';
-import { addScore, clearSync, deleteScore, forgetDeleted, hasFile, listDeleted, listScores, loadFile, loadRecord, putFile, putRemote, setSync } from '../library';
+import { addScore, applyPlaylists, clearSync, deleteScore, forgetDeleted, hasFile, listDeleted, listScores, loadFile, loadRecord, playlistState, putFile, putRemote, setSync } from '../library';
 import { parseScore } from '../model';
 import { Syncer, type SyncResult } from '../sync';
 
@@ -47,6 +47,8 @@ export class SyncRunner {
           Promise.all((await listScores()).filter(e => e.file).map(async e => ({ file: e.file!, name: e.name, present: await hasFile(e.file!) }))),
         loadPdf: file => loadFile(file),
         putPdf: (file, data) => putFile(file, data),
+        playlistState: () => playlistState(),
+        applyPlaylists: (before, after) => applyPlaylists(before, after),
       },
       new Drive(() => auth.token()),
       openId,

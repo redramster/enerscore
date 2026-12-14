@@ -1,4 +1,5 @@
 import { createPdfScore, parseScore, serializeScore, type Arrangement, type Score } from './model';
+import type { GonePlaylist, PlaylistState } from './playlistSync';
 import { withScore, type Playlist } from './playlists';
 
 /**
@@ -242,10 +243,44 @@ export async function loadFile(file: string, idb: IDBFactory = indexedDB): Promi
   return record?.data ?? null;
 }
 
+/** A record of the playlists store: a playlist, or the mark that a deleted one leaves for sync. */
+type PlaylistRecord = Playlist | GonePlaylist;
+const isGone = (r: PlaylistRecord): r is GonePlaylist => 'deletedAt' in r;
+
 /** The playlists, by name. */
 export async function listPlaylists(idb: IDBFactory = indexedDB): Promise<Playlist[]> {
-  const all = await withStore<Playlist[]>(idb, 'readonly', s => s.getAll(), PLAYLISTS);
-  return all.sort((a, b) => a.name.localeCompare(b.name));
+  const all = await withStore<PlaylistRecord[]>(idb, 'readonly', s => s.getAll(), PLAYLISTS);
+  return all.filter((r): r is Playlist => !isGone(r)).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The playlists and the deletion marks, for sync. */
+export async function playlistState(idb: IDBFactory = indexedDB): Promise<PlaylistState> {
+  const all = await withStore<PlaylistRecord[]>(idb, 'readonly', s => s.getAll(), PLAYLISTS);
+  return { playlists: all.filter((r): r is Playlist => !isGone(r)), deleted: all.filter(isGone) };
+}
+
+const sameRecord = (a: PlaylistRecord | undefined, b: PlaylistRecord | undefined) =>
+  a === b || (!!a && !!b && (isGone(a) ? isGone(b) && a.deletedAt === b.deletedAt : !isGone(b) && a.updatedAt === b.updatedAt));
+
+/**
+ * Stores the merged playlists from sync. `before` is the state the merge started from. A
+ * playlist that the user changed since then is left as it is; the next sync merges it.
+ */
+export async function applyPlaylists(before: PlaylistState, after: PlaylistState, idb: IDBFactory = indexedDB): Promise<boolean> {
+  const was = new Map<string, PlaylistRecord>([...before.playlists, ...before.deleted].map(r => [r.id, r]));
+  const now = new Map<string, PlaylistRecord>([...after.playlists, ...after.deleted].map(r => [r.id, r]));
+  let changed = false;
+  for (const id of new Set([...was.keys(), ...now.keys()])) {
+    const from = was.get(id);
+    const to = now.get(id);
+    if (sameRecord(from, to)) continue;
+    const stored = await withStore<PlaylistRecord | undefined>(idb, 'readonly', s => s.get(id), PLAYLISTS);
+    if (!sameRecord(stored, from)) continue;   // changed here during the sync
+    if (to) await withStore(idb, 'readwrite', s => s.put(to), PLAYLISTS);
+    else await withStore(idb, 'readwrite', s => s.delete(id), PLAYLISTS);
+    changed = true;
+  }
+  return changed;
 }
 
 /** Adds a playlist and returns it. */
@@ -259,7 +294,7 @@ export async function savePlaylist(list: Playlist, idb: IDBFactory = indexedDB):
   await withStore(idb, 'readwrite', s => s.put(list), PLAYLISTS);
 }
 
-/** Deletes the playlist. Its scores stay in the list of scores. */
-export async function deletePlaylist(id: string, idb: IDBFactory = indexedDB): Promise<void> {
-  await withStore(idb, 'readwrite', s => s.delete(id), PLAYLISTS);
+/** Deletes the playlist. Its scores stay in the list of scores. A mark stays, so sync deletes it on the other devices too. */
+export async function deletePlaylist(id: string, idb: IDBFactory = indexedDB, now = Date.now()): Promise<void> {
+  await withStore(idb, 'readwrite', s => s.put({ id, deletedAt: now } satisfies GonePlaylist), PLAYLISTS);
 }

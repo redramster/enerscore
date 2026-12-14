@@ -11,6 +11,7 @@ const API = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 const FOLDER_TYPE = 'application/vnd.google-apps.folder';
 const FOLDER_NAME = 'Enerscore';
+const PLAYLISTS_NAME = 'Enerscore playlists.json';
 
 /**
  * The score files of the app in the user's Google Drive. The files carry the score
@@ -93,6 +94,25 @@ export class Drive implements SyncDrive {
 
   async downloadPdf(driveId: string): Promise<ArrayBuffer> {
     return (await this.call(`${API}/${driveId}?alt=media`)).arrayBuffer();
+  }
+
+  /** The playlists files of the app, oldest first. There is one, unless two devices made one at the same time. */
+  async listPlaylistFiles(): Promise<string[]> {
+    const params = new URLSearchParams({
+      q: "appProperties has { key='app' and value='enerscore-playlists' } and trashed=false",
+      fields: 'files(id)',
+      orderBy: 'createdTime',
+      pageSize: '100',
+    });
+    const page = await (await this.call(`${API}?${params}`)).json();
+    return (page.files ?? []).map((f: { id: string }) => f.id);
+  }
+
+  /** Writes the playlists file, or makes it in the Enerscore folder when fileId is null. Returns its file id. */
+  async savePlaylists(fileId: string | null, text: string): Promise<string> {
+    if (fileId) return (await this.send('PATCH', `${UPLOAD}/${fileId}`, {}, text)).fileId;
+    const parents = [await this.folderId()];
+    return (await this.send('POST', UPLOAD, { name: PLAYLISTS_NAME, parents, appProperties: { app: 'enerscore-playlists' } }, text)).fileId;
   }
 
   async download(fileId: string): Promise<string> {

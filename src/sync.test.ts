@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { plan, Syncer, type Remote, type SyncDrive, type SyncStore } from './sync';
+import { parsePlaylists, playlistsText, type PlaylistState } from './playlistSync';
 import type { SyncInfo } from './library';
 
 const remote = (scoreId: string, rev = 'r1', modifiedAt = 5000): Remote => ({ fileId: `f-${scoreId}`, scoreId, rev, modifiedAt });
@@ -70,12 +71,14 @@ function world() {
   /** PDFs that the scores here use: file id -> its score's name and its bytes, or null when not on this device. */
   const localPdfs = new Map<string, { name: string; data: ArrayBuffer | null }>();
   const drivePdfs = new Map<string, { file: string; name: string; data: ArrayBuffer; createdAt: number }>();
+  const playlistFiles = new Map<string, string>();
+  let playlists: PlaylistState = { playlists: [], deleted: [] };
   let counter = 0;
   let now = 10 * 3600_000;
   let busy: string | null = null;
   const drive: SyncDrive = {
     list: async () => [...files].map(([fileId, f]) => ({ fileId, scoreId: f.scoreId, rev: f.rev, modifiedAt: f.modifiedAt })),
-    download: async fileId => files.get(fileId)!.text,
+    download: async fileId => playlistFiles.get(fileId) ?? files.get(fileId)!.text,
     create: async (scoreId, name, text) => {
       const fileId = `f${++counter}`;
       files.set(fileId, { scoreId, name, text, rev: `rev${counter}`, modifiedAt: 9000 });
@@ -91,6 +94,12 @@ function world() {
     listPdfs: async () => [...drivePdfs].map(([driveId, p]) => ({ driveId, file: p.file, createdAt: p.createdAt })),
     uploadPdf: async (file, name, data) => void drivePdfs.set(`p${++counter}`, { file, name, data, createdAt: now }),
     downloadPdf: async driveId => drivePdfs.get(driveId)!.data,
+    listPlaylistFiles: async () => [...playlistFiles.keys()],
+    savePlaylists: async (fileId, text) => {
+      const id = fileId ?? `pl${++counter}`;
+      playlistFiles.set(id, text);
+      return id;
+    },
   };
   const store: SyncStore = {
     list: async () => [...records].map(([id, r]) => ({ id, updatedAt: r.updatedAt, sync: r.sync })),
@@ -104,10 +113,18 @@ function world() {
     pdfs: async () => [...localPdfs].map(([file, p]) => ({ file, name: p.name, present: p.data !== null })),
     loadPdf: async file => localPdfs.get(file)?.data ?? null,
     putPdf: async (file, data) => void (localPdfs.get(file)!.data = data),
+    playlistState: async () => playlists,
+    applyPlaylists: async (_before, after) => {
+      const changed = JSON.stringify(after) !== JSON.stringify(playlists);
+      playlists = after;
+      return changed;
+    },
   };
   const text = (name: string) => JSON.stringify({ name });
   return {
-    files, records, deleted, localPdfs, drivePdfs, drive, store, text,
+    files, records, deleted, localPdfs, drivePdfs, drive, store, text, playlistFiles,
+    playlists: () => playlists,
+    setPlaylists: (s: PlaylistState) => (playlists = s),
     syncer: new Syncer(store, drive, () => busy, () => false, () => now),
     setBusy: (id: string | null) => (busy = id),
     later: (ms: number) => (now += ms),
@@ -251,3 +268,45 @@ describe('Syncer and PDFs', () => {
   });
 });
 
+describe('Syncer and playlists', () => {
+  const gig = (updatedAt: number, scoreIds = ['a']) => ({ id: 'gig', name: 'Gig', scoreIds, updatedAt });
+
+  it('makes no playlists file while there are no playlists', async () => {
+    const w = world();
+    await w.syncer.run();
+    expect(w.playlistFiles.size).toBe(0);
+  });
+
+  it('puts the playlists here into Drive, and takes newer ones from Drive', async () => {
+    const w = world();
+    w.setPlaylists({ playlists: [gig(1000)], deleted: [] });
+    await w.syncer.run();
+    expect(w.playlistFiles.size).toBe(1);
+    const [fileId, text] = [...w.playlistFiles][0];
+    expect(parsePlaylists(text).playlists).toEqual([gig(1000)]);
+    // Another device reorders the playlist.
+    w.playlistFiles.set(fileId, playlistsText({ playlists: [gig(2000, ['b', 'a'])], deleted: [] }));
+    await w.syncer.run();
+    expect(w.playlists().playlists).toEqual([gig(2000, ['b', 'a'])]);
+  });
+
+  it('deletes here a playlist that was deleted on another device', async () => {
+    const w = world();
+    w.setPlaylists({ playlists: [gig(1000)], deleted: [] });
+    w.playlistFiles.set('pl', playlistsText({ playlists: [], deleted: [{ id: 'gig', deletedAt: 1500 }] }));
+    await w.syncer.run();
+    expect(w.playlists().playlists).toEqual([]);
+    expect(parsePlaylists(w.playlistFiles.get('pl')!).deleted).toEqual([{ id: 'gig', deletedAt: 1500 }]);
+  });
+
+  it('merges two playlists files into the first and trashes the second', async () => {
+    const w = world();
+    w.playlistFiles.set('pl1', playlistsText({ playlists: [gig(1000)], deleted: [] }));
+    w.playlistFiles.set('pl2', playlistsText({ playlists: [{ id: 'jazz', name: 'Jazz', scoreIds: [], updatedAt: 1000 }], deleted: [] }));
+    w.drive.trash = async fileId => void w.playlistFiles.delete(fileId);
+    await w.syncer.run();
+    expect([...w.playlistFiles.keys()]).toEqual(['pl1']);
+    expect(parsePlaylists(w.playlistFiles.get('pl1')!).playlists.map(p => p.id)).toEqual(['gig', 'jazz']);
+    expect(w.playlists().playlists.map(p => p.id)).toEqual(['gig', 'jazz']);
+  });
+});

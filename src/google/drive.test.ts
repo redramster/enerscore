@@ -91,6 +91,29 @@ describe('Drive', () => {
     expect(calls[0].body).not.toContain('parents');
   });
 
+  it('lists the playlists files, oldest first', async () => {
+    const { drive, calls } = setup([{ json: { files: [{ id: 'p1' }, { id: 'p2' }] } }]);
+    expect(await drive.listPlaylistFiles()).toEqual(['p1', 'p2']);
+    const params = new URL(calls[0].url).searchParams;
+    expect(params.get('q')).toContain("appProperties has { key='app' and value='enerscore-playlists' }");
+    expect(params.get('q')).toContain('trashed=false');
+    expect(params.get('orderBy')).toBe('createdTime');
+  });
+
+  it('makes the playlists file in the folder, then writes over it', async () => {
+    const { drive, calls } = setup([{ json: { files: [{ id: 'folder' }] } }, { json: { id: 'p1' } }, { json: { id: 'p1' } }]);
+    expect(await drive.savePlaylists(null, '{"version":1}')).toBe('p1');
+    expect(calls[1].method).toBe('POST');
+    expect(calls[1].body).toContain('"name":"Enerscore playlists.json"');
+    expect(calls[1].body).toContain('"parents":["folder"]');
+    expect(calls[1].body).toContain('"app":"enerscore-playlists"');
+    expect(calls[1].body).toContain('{"version":1}');
+    expect(await drive.savePlaylists('p1', '{"version":1,"x":2}')).toBe('p1');
+    expect(calls[2].method).toBe('PATCH');
+    expect(calls[2].url).toContain('/files/p1?uploadType=multipart');
+    expect(calls[2].body).toContain('{"version":1,"x":2}');
+  });
+
   it('moves a file to the Drive trash', async () => {
     const { drive, calls } = setup([{ json: {} }]);
     await drive.trash('f1');
