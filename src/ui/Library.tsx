@@ -215,7 +215,7 @@ function PlaylistView({ list, cloud }: { list: Playlist; cloud: boolean }) {
           ))}
         </div>
       ) : (
-        <p className="note">This playlist is empty. Add scores from their ⋯ menu on the Scores tab.</p>
+        <p className="note">This playlist is empty. Add scores with Add scores… in its ⋯ menu, or from a score's ⋯ menu on the Scores tab.</p>
       )}
     </>
   );

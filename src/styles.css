@@ -173,6 +173,9 @@ input.invalid { border-color: #c0392b; }
 .check span:first-of-type { flex: 1; font-weight: 600; }
 .check .count { font-size: 13px; color: var(--muted); }
 .checks + .choices { margin-top: 20px; }
+.checks.scroll { max-height: min(50vh, 420px); overflow-y: auto; margin-top: 0; }
+.addScoresCard .libSearch { margin-bottom: 10px; }
+.checks.scroll + .actions { margin-top: 20px; }
 .btn.danger { color: #c0392b; }
 @media (max-width: 560px) { .rowState { display: none; } }
 

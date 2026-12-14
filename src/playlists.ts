@@ -28,6 +28,11 @@ export function withScore(list: Playlist, scoreId: string, member: boolean, now 
   return { ...list, scoreIds: member ? [...list.scoreIds, scoreId] : list.scoreIds.filter(id => id !== scoreId), updatedAt: now };
 }
 
+/** The playlist with the scores added at its end, in the given order. Scores already in it stay where they are. */
+export function withScores(list: Playlist, scoreIds: string[], now = Date.now()): Playlist {
+  return scoreIds.reduce((l, id) => withScore(l, id, true, now), list);
+}
+
 /** The items of a playlist that still exist, in its order. A deleted score is left out. */
 export function playlistItems<T extends { id: string }>(list: Playlist, entries: T[]): T[] {
   const byId = new Map(entries.map(e => [e.id, e]));

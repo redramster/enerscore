@@ -5,7 +5,7 @@ import { History, pageToShow, type Command } from '../history';
 import {
   addPlaylist, addScore, deletePlaylist, deleteScore, duplicateScore, listPlaylists, listScores, loadScore, markExported, renameScore, saveScore, savePlaylist, type Entry,
 } from '../library';
-import { moveItem, withScore, type Playlist } from '../playlists';
+import { moveItem, withScore, withScores, type Playlist } from '../playlists';
 import { layout, ledgerLines, snapToStave } from '../layout';
 import { cleanLine, createScore, fileName, PEN_WIDTHS, serializeScore, type Arrangement, type LineOptions, type Score } from '../model';
 import { changeNote, findNoteAt, kindForTaps, noteStrokes } from '../notes';
@@ -44,6 +44,7 @@ export type Dialog =
   | { kind: 'playlistName'; playlist: Playlist | null; scoreId?: string }
   | { kind: 'playlistMenu'; playlist: Playlist }
   | { kind: 'scorePlaylists'; entry: Entry }
+  | { kind: 'addScores'; playlist: Playlist }
   | { kind: 'pdf'; score: Score }
   | { kind: 'qr' }
   | { kind: 'removePage' }
@@ -768,6 +769,13 @@ export class AppController {
   async setInPlaylist(listId: string, scoreId: string, member: boolean): Promise<void> {
     const list = this.playlists.find(p => p.id === listId);
     if (list) await this.storePlaylist(withScore(list, scoreId, member));
+  }
+
+  /** Adds the scores to the end of the playlist, in the order they were picked. */
+  async addToPlaylist(listId: string, scoreIds: string[]): Promise<void> {
+    this.closeDialog();
+    const list = this.playlists.find(p => p.id === listId);
+    if (list && scoreIds.length) await this.storePlaylist(withScores(list, scoreIds));
   }
 
   /** Moves a score inside a playlist, from one place to another. */

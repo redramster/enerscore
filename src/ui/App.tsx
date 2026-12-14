@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import type { AppController } from '../app/controller';
 import { AppContext, useApp } from './context';
 import {
-  ChordVariationsDialog, LineOptionsDialog, NewScoreDialog, PdfDialog, PlaylistMenuDialog, QrDialog, RemovePageDialog, RenameDialog, RowDialog, ScorePlaylistsDialog, TransposeDialog,
+  AddScoresDialog, ChordVariationsDialog, LineOptionsDialog, NewScoreDialog, PdfDialog, PlaylistMenuDialog, QrDialog, RemovePageDialog, RenameDialog, RowDialog, ScorePlaylistsDialog, TransposeDialog,
 } from './dialogs';
 import { Library } from './Library';
 import { PAGE_H, PAGE_W } from '../model';
@@ -97,11 +97,14 @@ function Dialogs() {
       return (
         <PlaylistMenuDialog
           name={dialog.playlist.name}
+          onAddScores={() => app.openDialog({ kind: 'addScores', playlist: dialog.playlist })}
           onRename={() => app.openDialog({ kind: 'playlistName', playlist: dialog.playlist })}
           onDelete={() => void app.deletePlaylist(dialog.playlist)}
           onCancel={close}
         />
       );
+    case 'addScores':
+      return <AddScoresDialog playlist={dialog.playlist} entries={view.entries} onAdd={ids => void app.addToPlaylist(dialog.playlist.id, ids)} onCancel={close} />;
     case 'scorePlaylists':
       return (
         <ScorePlaylistsDialog

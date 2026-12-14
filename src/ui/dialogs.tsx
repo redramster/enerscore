@@ -5,7 +5,7 @@ import { INTERVALS, intervalBetweenKeys, keyName, transposeKey, type Interval } 
 import type { Entry } from '../library';
 import { DEFAULT_BARS, MAX_BARS, MAX_VOLTA, MIN_BARS, TIME_SIGNATURES, type Arrangement, type BarOptions, type LineOptions } from '../model';
 import type { Paper } from '../pdf';
-import type { Playlist } from '../playlists';
+import { matchesSearch, type Playlist } from '../playlists';
 import { handDrawnText } from '../transpose';
 import { clamp } from '../util';
 
@@ -545,12 +545,25 @@ export function QrDialog({ onClose }: { onClose(): void }) {
 }
 
 /** A playlist's own actions. */
-export function PlaylistMenuDialog({ name, onRename, onDelete, onCancel }: { name: string; onRename(): void; onDelete(): void; onCancel(): void }) {
+export function PlaylistMenuDialog({
+  name,
+  onAddScores,
+  onRename,
+  onDelete,
+  onCancel,
+}: {
+  name: string;
+  onAddScores(): void;
+  onRename(): void;
+  onDelete(): void;
+  onCancel(): void;
+}) {
   return (
     <Overlay onClose={onCancel}>
       <div className="card">
         <h2>{name}</h2>
         <div className="choices">
+          <button type="button" className="btn primary" onClick={onAddScores}>Add scores…</button>
           <button type="button" className="btn" onClick={onRename}>Rename…</button>
           <button type="button" className="btn danger" onClick={onDelete}>Delete playlist</button>
           <button type="button" className="btn link" onClick={onCancel}>Cancel</button>
@@ -600,6 +613,58 @@ export function ScorePlaylistsDialog({
         <div className="choices">
           <button type="button" className="btn" onClick={onNew}>New playlist with this score…</button>
           <button type="button" className="btn primary" onClick={onClose}>Done</button>
+        </div>
+      </div>
+    </Overlay>
+  );
+}
+
+/**
+ * Picks several scores for a playlist: a search, and a tick for each score that is not in
+ * it yet. The scores go to the end of the playlist in the order they were ticked.
+ */
+export function AddScoresDialog({ playlist, entries, onAdd, onCancel }: { playlist: Playlist; entries: Entry[]; onAdd(ids: string[]): void; onCancel(): void }) {
+  const [search, setSearch] = useState('');
+  const [picked, setPicked] = useState<string[]>([]);
+  const candidates = entries.filter(e => !playlist.scoreIds.includes(e.id));
+  const shown = candidates.filter(e => matchesSearch(e.name, search));
+  const toggle = (id: string, on: boolean) => setPicked(p => (on ? [...p, id] : p.filter(x => x !== id)));
+  return (
+    <Overlay onClose={onCancel}>
+      <div className="card addScoresCard">
+        <h2>Add to “{playlist.name}”</h2>
+        {candidates.length > 0 ? (
+          <>
+            <input
+              type="search"
+              className="libSearch"
+              placeholder="Search scores"
+              aria-label="Search scores"
+              enterKeyHint="search"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+            />
+            <div className="checks scroll">
+              {shown.map(e => {
+                const on = picked.includes(e.id);
+                return (
+                  <label key={e.id} className={on ? 'check on' : 'check'}>
+                    <input type="checkbox" checked={on} onChange={ev => toggle(e.id, ev.target.checked)} />
+                    <span>{e.name}</span>
+                  </label>
+                );
+              })}
+              {shown.length === 0 && <p className="note">No score name has “{search.trim()}” in it.</p>}
+            </div>
+          </>
+        ) : (
+          <p className="note">Every score is in this playlist already.</p>
+        )}
+        <div className="actions">
+          <button type="button" className="btn" onClick={onCancel}>Cancel</button>
+          <button type="button" className="btn primary" disabled={picked.length === 0} onClick={() => onAdd(picked)}>
+            {picked.length === 1 ? 'Add 1 score' : picked.length ? `Add ${picked.length} scores` : 'Add'}
+          </button>
         </div>
       </div>
     </Overlay>

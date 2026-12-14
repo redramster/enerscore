@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ChordVariationsDialog, LineOptionsDialog, NewScoreDialog, TransposeDialog, RemovePageDialog, RenameDialog, RowDialog, ScorePlaylistsDialog } from './dialogs';
+import { ChordVariationsDialog, LineOptionsDialog, NewScoreDialog, TransposeDialog, RemovePageDialog, RenameDialog, RowDialog, ScorePlaylistsDialog, AddScoresDialog } from './dialogs';
 
 afterEach(cleanup);
 
@@ -218,5 +218,23 @@ describe('playlist dialogs', () => {
     expect(screen.queryByText(/Remove from/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Playlists…' }));
     expect(onAction).toHaveBeenCalledWith('playlists');
+  });
+
+  it('adds the ticked scores, found by a search, in the order they were ticked', () => {
+    const onAdd = vi.fn();
+    const mk = (id: string, name: string) => ({ ...entry, id, name });
+    const entries = [mk('s1', 'Blue Bossa'), mk('s2', 'Autumn Leaves'), mk('s3', 'Blue Monk'), mk('s4', 'Solar')];
+    const playlist = { id: 'p', name: 'Gig', scoreIds: ['s4'], updatedAt: 1 };
+    render(<AddScoresDialog playlist={playlist} entries={entries} onAdd={onAdd} onCancel={() => {}} />);
+    expect(screen.queryByText('Solar')).toBeNull();   // already in the playlist
+    expect((screen.getByRole('button', { name: 'Add' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search scores' }), { target: { value: 'blue' } });
+    expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Blue Monk' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search scores' }), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Autumn Leaves' }));
+    expect((screen.getByRole('checkbox', { name: 'Blue Monk' }) as HTMLInputElement).checked).toBe(true);   // a tick stays when the search changes
+    fireEvent.click(screen.getByRole('button', { name: 'Add 2 scores' }));
+    expect(onAdd).toHaveBeenCalledWith(['s3', 's2']);
   });
 });

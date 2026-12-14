@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchesSearch, moveItem, playlistItems, withScore, type Playlist } from './playlists';
+import { matchesSearch, moveItem, playlistItems, withScore, withScores, type Playlist } from './playlists';
 
 const list: Playlist = { id: 'p', name: 'Gig', scoreIds: ['a', 'b', 'c'], updatedAt: 1 };
 
@@ -14,6 +14,11 @@ describe('playlists', () => {
     expect(withScore(list, 'd', true, 5)).toEqual({ ...list, scoreIds: ['a', 'b', 'c', 'd'], updatedAt: 5 });
     expect(withScore(list, 'a', true, 5)).toBe(list);
     expect(withScore(list, 'b', false, 5).scoreIds).toEqual(['a', 'c']);
+  });
+
+  it('adds many scores at the end, in the order they were picked, and skips ones already in it', () => {
+    expect(withScores(list, ['e', 'b', 'd'], 5)).toEqual({ ...list, scoreIds: ['a', 'b', 'c', 'e', 'd'], updatedAt: 5 });
+    expect(withScores(list, [], 5)).toBe(list);
   });
 
   it('lists the scores that exist, in the playlist order', () => {
