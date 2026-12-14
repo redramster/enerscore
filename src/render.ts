@@ -85,6 +85,7 @@ function drawBrace(ctx: DrawContext, xRight: number, yTop: number, yBottom: numb
 
 /** The printed part of a page: title, page number, staves, bar lines, braces and clefs. */
 export function drawStaffLayer(ctx: DrawContext, score: Score, pageIndex: number, text: TextPainter): void {
+  if (score.pdf) return;   // the PDF page is drawn under the ink instead
   const L = layout(score, pageIndex);
   if (L.title) text(L.title);
   if (score.pages.length > 1) text(L.pageNumber);

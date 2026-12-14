@@ -35,7 +35,8 @@ export class SyncRunner {
   ) {
     this.syncer = new Syncer(
       {
-        list: () => listScores(),
+        // Imported PDFs stay on this device until their own sync exists.
+        list: async () => (await listScores()).filter(e => e.file === null),
         listDeleted: () => listDeleted(),
         loadRecord: id => loadRecord(id),
         setSync: (id, sync) => setSync(id, sync),

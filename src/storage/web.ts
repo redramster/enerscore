@@ -21,30 +21,17 @@ export function downloadBlob(blob: Blob, name: string): void {
 /** The scores of a picked file, and the name of the playlist they came in, if any. */
 export type Imported = { scores: Score[]; playlist: string | null };
 
-export function pickScoreFile(): Promise<Imported | null> {
-  return new Promise((resolve, reject) => {
+/** Asks the user for a file of these types; null when the user cancels. */
+export function pickFile(accept: string): Promise<File | null> {
+  return new Promise(resolve => {
     const input = document.createElement('input');
     input.type = 'file';
-    // iPad Safari turns this list into file types. With no list it also offers the camera
-    // and the photo library. It knows no type for .musicxml, so a list of only score and
-    // MusicXML types greys those files out; application/octet-stream (any data file) lets
-    // them through without offering photos. readScoreFile tells what the picked file is.
-    input.accept = [
-      '.json', '.musicxml', '.mxl', '.xml', '.html', '.htm', '.txt',
-      'application/json', 'application/xml', 'text/xml', 'application/zip', 'text/html', 'text/plain',
-      'application/vnd.recordare.musicxml+xml', 'application/vnd.recordare.musicxml',
-      'application/octet-stream',
-    ].join(',');
+    input.accept = accept;
     input.style.display = 'none';
-    input.addEventListener('change', async () => {
-      const file = input.files?.[0];
+    input.addEventListener('change', () => {
+      const file = input.files?.[0] ?? null;
       input.remove();
-      if (!file) return resolve(null);
-      try {
-        resolve(await readScoreFile(file));
-      } catch (err) {
-        reject(err);
-      }
+      resolve(file);
     });
     input.addEventListener('cancel', () => {
       input.remove();
@@ -53,6 +40,22 @@ export function pickScoreFile(): Promise<Imported | null> {
     document.body.appendChild(input);   // iPad Safari ignores a click on an input that is not in the page
     input.click();
   });
+}
+
+export async function pickScoreFile(): Promise<Imported | null> {
+  // iPad Safari turns this list into file types. With no list it also offers the camera
+    // and the photo library. It knows no type for .musicxml, so a list of only score and
+    // MusicXML types greys those files out; application/octet-stream (any data file) lets
+    // them through without offering photos. readScoreFile tells what the picked file is.
+  const file = await pickFile(
+    [
+      '.json', '.musicxml', '.mxl', '.xml', '.html', '.htm', '.txt',
+      'application/json', 'application/xml', 'text/xml', 'application/zip', 'text/html', 'text/plain',
+      'application/vnd.recordare.musicxml+xml', 'application/vnd.recordare.musicxml',
+      'application/octet-stream',
+    ].join(','),
+  );
+  return file ? readScoreFile(file) : null;
 }
 
 const one = (score: Score): Imported => ({ scores: [score], playlist: null });

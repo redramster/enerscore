@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addScore, deleteScore, duplicateScore, exportState, forgetDeleted, listDeleted, listScores, loadRecord, loadScore,
   clearSync, markExported, putRemote, renameScore, saveScore, setSync,
-  addPlaylist, deletePlaylist, listPlaylists, savePlaylist,
+  addPlaylist, deletePlaylist, listPlaylists, savePlaylist, addPdf, loadFile,
 } from './library';
 import { createScore, serializeScore } from './model';
 
@@ -22,7 +22,7 @@ describe('score library', () => {
     const idb = new IDBFactory();
     const id = await addScore(sample(), idb, 1000);
     expect(await listScores(idb)).toEqual([
-      { id, name: 'Prelude', arrangement: 'piano', pages: 1, updatedAt: 1000, exportedAt: null, sync: null },
+      { id, name: 'Prelude', arrangement: 'piano', pages: 1, updatedAt: 1000, exportedAt: null, sync: null, file: null },
     ]);
   });
 
@@ -108,7 +108,7 @@ describe('score library', () => {
 });
 
 describe('export state', () => {
-  const entry = { id: 'x', name: 'A', arrangement: 'single' as const, pages: 1, updatedAt: 2000, exportedAt: null as number | null, sync: null };
+  const entry = { id: 'x', name: 'A', arrangement: 'single' as const, pages: 1, updatedAt: 2000, exportedAt: null as number | null, sync: null, file: null };
 
   it('is "never" before the first export', () => {
     expect(exportState(entry)).toBe('never');
@@ -152,7 +152,7 @@ describe('sync records', () => {
     const idb = new IDBFactory();
     await putRemote('remote-id', serializeScore(sample('From Drive')), 5000, { ...info, localAt: 5000 }, idb);
     expect(await listScores(idb)).toEqual([
-      { id: 'remote-id', name: 'From Drive', arrangement: 'piano', pages: 1, updatedAt: 5000, exportedAt: null, sync: { ...info, localAt: 5000 } },
+      { id: 'remote-id', name: 'From Drive', arrangement: 'piano', pages: 1, updatedAt: 5000, exportedAt: null, sync: { ...info, localAt: 5000 }, file: null },
     ]);
     await expect(putRemote('bad', '{oops', 1, info, idb)).rejects.toThrow();
   });
@@ -224,5 +224,36 @@ describe('playlists in the library', () => {
     await addPlaylist('Ballads', [a], idb);
     await deleteScore(a, idb);
     expect((await listPlaylists(idb)).map(p => p.scoreIds)).toEqual([[], [b]]);
+  });
+});
+
+describe('imported PDFs', () => {
+  const bytes = () => new Uint8Array([37, 80, 68, 70, 45, 49]).buffer;   // "%PDF-1"
+
+  it('stores the file and a score with a page for each PDF page', async () => {
+    const idb = new IDBFactory();
+    const id = await addPdf('Autumn Leaves', bytes(), 3, idb, 10);
+    const [entry] = await listScores(idb);
+    expect(entry).toMatchObject({ id, name: 'Autumn Leaves', pages: 3 });
+    expect(entry.file).toEqual(expect.any(String));
+    expect(new Uint8Array((await loadFile(entry.file!, idb))!)).toEqual(new Uint8Array(bytes()));
+    expect((await loadScore(id, idb))!.pdf).toEqual({ file: entry.file });
+  });
+
+  it('keeps the file while a copy still shows it, and deletes it with the last one', async () => {
+    const idb = new IDBFactory();
+    const id = await addPdf('Solar', bytes(), 1, idb);
+    const copy = (await duplicateScore(id, idb))!;
+    const file = (await listScores(idb))[0].file!;
+    await deleteScore(id, idb);
+    expect(await loadFile(file, idb)).not.toBeNull();
+    await deleteScore(copy, idb);
+    expect(await loadFile(file, idb)).toBeNull();
+  });
+
+  it('gives a score no file', async () => {
+    const idb = new IDBFactory();
+    await addScore(createScore('Plain'), idb);
+    expect((await listScores(idb))[0].file).toBeNull();
   });
 });

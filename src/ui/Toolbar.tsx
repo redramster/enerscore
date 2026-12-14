@@ -13,21 +13,27 @@ export function Toolbar() {
       </button>
       <span id="scoreName">{view.scoreName ?? 'Enerscore'}</span>
       <span className="grow" />
-      <button className="tb" title="Transpose" aria-label="Transpose" disabled={!has} onClick={() => app.openTranspose()}>
-        {Icons.transpose}
-      </button>
+      {!view.pdf && (
+        <button className="tb" title="Transpose" aria-label="Transpose" disabled={!has} onClick={() => app.openTranspose()}>
+          {Icons.transpose}
+        </button>
+      )}
       <button className="tb" title="Full screen" aria-label="Full screen" disabled={!has} onClick={() => app.enterFullScreen()}>
         {Icons.expand}
       </button>
       <button className="tb" id="zoomBtn" title="Zoom" aria-label="Zoom" disabled={!has} onClick={() => app.nextZoom()}>
         {view.zoomLabel}
       </button>
-      <button className="tb" title="Add page" aria-label="Add page" disabled={!has} onClick={() => app.addPage()}>
-        {Icons.addPage}
-      </button>
-      <button className="tb" title="Remove page" aria-label="Remove page" disabled={!has || view.pageCount < 2} onClick={() => app.askRemovePage()}>
-        {Icons.removePage}
-      </button>
+      {!view.pdf && (
+        <>
+          <button className="tb" title="Add page" aria-label="Add page" disabled={!has} onClick={() => app.addPage()}>
+            {Icons.addPage}
+          </button>
+          <button className="tb" title="Remove page" aria-label="Remove page" disabled={!has || view.pageCount < 2} onClick={() => app.askRemovePage()}>
+            {Icons.removePage}
+          </button>
+        </>
+      )}
       <span className="sep" />
       <button className="tb" title="Previous page" aria-label="Previous page" disabled={!has || view.pageIndex === 0} onClick={() => app.showPage(view.pageIndex - 1)}>
         {Icons.prev}

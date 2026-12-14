@@ -191,7 +191,7 @@ describe('TransposeDialog', () => {
 });
 
 describe('playlist dialogs', () => {
-  const entry = { id: 's1', name: 'Blue Bossa', arrangement: 'single' as const, pages: 1, updatedAt: 1, exportedAt: null, sync: null };
+  const entry = { id: 's1', name: 'Blue Bossa', arrangement: 'single' as const, pages: 1, updatedAt: 1, exportedAt: null, sync: null, file: null };
 
   it('ticks the playlists a score is in, and changes one at a tap', () => {
     const onToggle = vi.fn();

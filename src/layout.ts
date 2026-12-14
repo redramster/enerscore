@@ -43,6 +43,8 @@ export const KEY_OFFSET = CLEF_WIDTH - 0.5;
  * store these: they follow from the score settings.
  */
 export function layout(score: Score, pageIndex: number): PageLayout {
+  // A PDF page has its own music: no staves, title or page number of ours.
+  if (score.pdf) return { title: null, systems: [], pageNumber: { text: '', x: 0, y: 0, size: 0, maxWidth: 0, bold: false } };
   const piano = score.arrangement === 'piano';
   const x0 = piano ? 20 : 15;
   const x1 = PAGE_W - 13;

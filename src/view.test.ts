@@ -155,3 +155,14 @@ describe('nextView', () => {
     expect(nextView(staffs, 0, 140, 297, 'prev')).toBe('turn');
   });
 });
+
+describe('moving through a page without staffs', () => {
+  it('moves a screen at a time, then turns the page', () => {
+    expect(nextView([], 0, 100, 297, 'next')).toBeCloseTo(85);
+    expect(nextView([], 150, 100, 297, 'next')).toBeCloseTo(197);
+    expect(nextView([], 197, 100, 297, 'next')).toBe('turn');
+    expect(nextView([], 197, 100, 297, 'prev')).toBeCloseTo(112);
+    expect(nextView([], 50, 100, 297, 'prev')).toBe(0);
+    expect(nextView([], 0, 100, 297, 'prev')).toBe('turn');
+  });
+});

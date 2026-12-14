@@ -99,6 +99,9 @@ const ROOM_BELOW = 4;
  * above the view that is not entirely in view comes to the bottom. A staff counts as
  * in view only when all of it is.
  */
+/** On a page without staffs, a swipe moves this part of the screen height. */
+const SCREEN_STEP = 0.85;
+
 export function nextView(
   staffs: { top: number; bottom: number }[],
   viewTop: number,
@@ -108,6 +111,12 @@ export function nextView(
 ): number | 'turn' {
   const viewBottom = viewTop + viewHeight;
   const maxTop = Math.max(0, pageHeight - viewHeight);
+  if (staffs.length === 0) {
+    // A page without staffs (a PDF) moves one screen at a time, keeping a strip of the last one.
+    const step = viewHeight * SCREEN_STEP;
+    if (direction === 'next') return viewTop >= maxTop - 0.01 ? 'turn' : Math.min(maxTop, viewTop + step);
+    return viewTop <= 0.01 ? 'turn' : Math.max(0, viewTop - step);
+  }
   if (direction === 'next') {
     const hidden = staffs.find(s => s.bottom > viewBottom + 0.01);
     if (!hidden || viewTop >= maxTop - 0.01) return 'turn';

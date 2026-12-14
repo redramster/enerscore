@@ -32,10 +32,20 @@ export type Score = {
   arrangement: Arrangement;
   barsPerLine: number;
   pages: Page[];
+  /**
+   * An imported PDF: page i of the score shows page i + 1 of the PDF under the ink, and
+   * there are no staves. file: the id of the PDF in the browser's file store.
+   */
+  pdf?: { file: string };
 };
 
 export function createScore(name: string, arrangement: Arrangement = 'single', barsPerLine = DEFAULT_BARS): Score {
   return { version: 1, name, arrangement, barsPerLine, pages: [{ strokes: [] }] };
+}
+
+/** A score for an imported PDF with this many pages, and no ink yet. */
+export function createPdfScore(name: string, file: string, pageCount: number): Score {
+  return { ...createScore(name), pages: Array.from({ length: pageCount }, () => ({ strokes: [] })), pdf: { file } };
 }
 
 const round = (v: number) => Math.round(v * 100) / 100;
@@ -51,6 +61,7 @@ export function serializeScore(score: Score): string {
       const strokes = p.strokes.map(s => ({ width: s.width, points: s.points.map(round) }));
       return lines ? { strokes, lines } : { strokes };
     }),
+    ...(score.pdf ? { pdf: { file: score.pdf.file } } : {}),
   });
 }
 
@@ -85,6 +96,7 @@ export function parseScore(text: string): Score {
       const lines = cleanLines(p && Array.isArray(p.lines) ? p.lines.map(readLine) : undefined);
       return lines ? { strokes, lines } : { strokes };
     }),
+    ...(typeof data.pdf?.file === 'string' && data.pdf.file ? { pdf: { file: data.pdf.file } } : {}),
   };
 }
 

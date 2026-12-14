@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createScore, fileName, parseScore, serializeScore } from './model';
+import { createPdfScore, createScore, fileName, parseScore, serializeScore } from './model';
 
 describe('createScore', () => {
   it('defaults to one stave, four bars per line and one empty page', () => {
@@ -77,5 +77,16 @@ describe('line options in the file', () => {
   it('leaves out options that a file has wrong', () => {
     const text = JSON.stringify({ version: 1, name: 'A', arrangement: 'single', barsPerLine: 4, pages: [{ strokes: [], lines: [{ bars: 99, time: '7/3', bar: [{ repeatStart: 'yes', volta: 9 }, { repeatEnd: true }] }] }] });
     expect(parseScore(text).pages[0].lines).toEqual([{ bar: [{}, { repeatEnd: true }] }]);
+  });
+});
+
+describe('PDF scores', () => {
+  it('has a page for each PDF page and keeps the PDF file through a save', () => {
+    const score = createPdfScore('Autumn Leaves', 'file-1', 3);
+    expect(score.pages).toHaveLength(3);
+    const back = parseScore(serializeScore(score));
+    expect(back.pdf).toEqual({ file: 'file-1' });
+    expect(back.pages).toHaveLength(3);
+    expect(parseScore(serializeScore(createScore('Plain'))).pdf).toBeUndefined();
   });
 });

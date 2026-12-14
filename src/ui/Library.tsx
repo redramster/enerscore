@@ -35,7 +35,7 @@ export function Library() {
         ) : null}
 
         <div className="segmented libTabs" role="tablist" aria-label="Show">
-          {(['scores', 'playlists'] as const).map(tab => (
+          {(['scores', 'pdfs', 'playlists'] as const).map(tab => (
             <button
               key={tab}
               type="button"
@@ -44,16 +44,24 @@ export function Library() {
               className={view.libraryTab === tab ? 'on' : undefined}
               onClick={() => (tab === 'playlists' ? app.showPlaylist(null) : app.setLibraryTab(tab))}
             >
-              {tab === 'scores' ? 'Scores' : 'Playlists'}
+              {TAB_NAMES[tab]}
             </button>
           ))}
         </div>
 
-        {view.libraryTab === 'scores' ? <Scores cloud={cloud} /> : open ? <PlaylistView list={open} cloud={cloud} /> : <Playlists />}
+        {view.libraryTab === 'scores' ? (
+          <Scores cloud={cloud} pdfs={false} />
+        ) : view.libraryTab === 'pdfs' ? (
+          <Scores cloud={cloud} pdfs />
+        ) : open ? (
+          <PlaylistView list={open} cloud={cloud} />
+        ) : (
+          <Playlists />
+        )}
 
         <p className="note">
           {cloud
-            ? 'Every change saves itself and syncs to your Google Drive. Playlists stay on this device.'
+            ? 'Every change saves itself and syncs to your Google Drive. Playlists and PDFs stay on this device.'
             : 'Every change saves itself. Without Google sign-in the scores live in this browser on this device only, so export a score to keep a copy elsewhere.'}
         </p>
         <p className="version">Version {versionLabel(__VERSION__)}</p>
@@ -80,13 +88,13 @@ function ScoreRow({ entry, cloud, onMore, handle }: { entry: Entry; cloud: boole
   );
 }
 
-function SearchBox({ value, onChange }: { value: string; onChange(v: string): void }) {
+function SearchBox({ value, onChange, placeholder = 'Search scores' }: { value: string; onChange(v: string): void; placeholder?: string }) {
   return (
     <input
       type="search"
       className="libSearch"
-      placeholder="Search scores"
-      aria-label="Search scores"
+      placeholder={placeholder}
+      aria-label={placeholder}
       enterKeyHint="search"
       value={value}
       onChange={e => onChange(e.target.value)}
@@ -94,18 +102,28 @@ function SearchBox({ value, onChange }: { value: string; onChange(v: string): vo
   );
 }
 
-function Scores({ cloud }: { cloud: boolean }) {
+const TAB_NAMES = { scores: 'Scores', pdfs: 'PDFs', playlists: 'Playlists' } as const;
+
+/** The Scores tab, or with `pdfs` the PDFs tab: the same list, of one kind. */
+function Scores({ cloud, pdfs }: { cloud: boolean; pdfs: boolean }) {
   const [view, app] = useApp();
   const [search, setSearch] = useState('');
-  const shown = view.entries.filter(e => matchesSearch(e.name, search));
+  const all = view.entries.filter(e => (e.file !== null) === pdfs);
+  const shown = all.filter(e => matchesSearch(e.name, search));
   return (
     <>
       <div className="libHead">
-        <h1>Scores</h1>
-        <button type="button" className="btn" onClick={() => void app.importFile()}>Import…</button>
-        <button type="button" className="btn primary" onClick={() => app.openDialog({ kind: 'new' })}>New score</button>
+        <h1>{pdfs ? 'PDFs' : 'Scores'}</h1>
+        {pdfs ? (
+          <button type="button" className="btn primary" onClick={() => void app.importPdf()}>Import PDF…</button>
+        ) : (
+          <>
+            <button type="button" className="btn" onClick={() => void app.importFile()}>Import…</button>
+            <button type="button" className="btn primary" onClick={() => app.openDialog({ kind: 'new' })}>New score</button>
+          </>
+        )}
       </div>
-      {view.entries.length > 0 && <SearchBox value={search} onChange={setSearch} />}
+      {all.length > 0 && <SearchBox value={search} onChange={setSearch} placeholder={pdfs ? 'Search PDFs' : 'Search scores'} />}
       {shown.length > 0 && (
         <div id="libList">
           {shown.map(entry => (
@@ -115,8 +133,14 @@ function Scores({ cloud }: { cloud: boolean }) {
           ))}
         </div>
       )}
-      {view.screen === 'library' && view.entries.length === 0 && <p className="note">No scores yet. Start a new score, or import a score file.</p>}
-      {view.entries.length > 0 && shown.length === 0 && <p className="note">No score name has “{search.trim()}” in it.</p>}
+      {view.screen === 'library' && all.length === 0 && (
+        <p className="note">
+          {pdfs
+            ? 'No PDFs yet. Import a PDF score (up to 5 MB) to read it full screen, write on it and add it to playlists.'
+            : 'No scores yet. Start a new score, or import a score file.'}
+        </p>
+      )}
+      {all.length > 0 && shown.length === 0 && <p className="note">No {pdfs ? 'PDF' : 'score'} name has “{search.trim()}” in it.</p>}
     </>
   );
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { inTitleBox, layout, ledgerLines, STAVE_HEIGHT, STAVE_SPACE, snapToStave } from './layout';
 import { createScore, PAGE_H, PAGE_W } from './model';
+import { createPdfScore as pdfScore } from './model';
 
 describe('layout', () => {
   it('puts the title on page 1 only', () => {
@@ -190,5 +191,13 @@ describe('key signature in the layout', () => {
     expect(none.key).toBe(0);
     expect(two.firstBarX).toBeGreaterThan(none.firstBarX);
     expect(three.firstBarX - none.firstBarX).toBeGreaterThan(two.firstBarX - none.firstBarX);
+  });
+});
+
+describe('PDF pages', () => {
+  it('have no staves and no title', () => {
+    const l = layout(pdfScore('Song', 'f', 2), 0);
+    expect(l.systems).toEqual([]);
+    expect(l.title).toBeNull();
   });
 });

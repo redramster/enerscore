@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Entry } from '../library';
-import { initial, rowNote, syncText, versionLabel } from './labels';
+import { initial, rowDetails, rowNote, syncText, versionLabel } from './labels';
 
 const entry = (over: Partial<Entry> = {}): Entry => ({
-  id: 'a', name: 'A', arrangement: 'single', pages: 1, updatedAt: 2000, exportedAt: null, sync: null, ...over,
+  id: 'a', name: 'A', arrangement: 'single', pages: 1, updatedAt: 2000, exportedAt: null, sync: null, file: null, ...over,
 });
 const result = { uploaded: 0, downloaded: 0, deleted: 0, conflicts: 0, waiting: 0, errors: [] };
 
@@ -43,5 +43,13 @@ describe('small labels', () => {
     expect(initial('dana', 'x@y.z')).toBe('D');
     expect(initial('', 'ram@y.z')).toBe('R');
     expect(initial('', '')).toBe('?');
+  });
+});
+
+describe('PDF rows', () => {
+  it('say PDF and that the PDF stays on this device', () => {
+    const pdf = entry({ file: 'f', pages: 3 });
+    expect(rowNote(pdf, true)).toEqual({ text: 'On this device', tone: 'current' });
+    expect(rowDetails(pdf)).toMatch(/^PDF · 3 pages · /);
   });
 });

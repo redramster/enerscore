@@ -3,7 +3,7 @@ import type { Account, AuthState, GoogleAuth } from '../google/auth';
 import { loadGoogle } from '../google/gis';
 import { History, pageToShow, type Command } from '../history';
 import {
-  addPlaylist, addScore, deletePlaylist, deleteScore, duplicateScore, listPlaylists, listScores, loadScore, markExported, renameScore, saveScore, savePlaylist, type Entry,
+  addPlaylist, addScore, deletePlaylist, deleteScore, duplicateScore, listPlaylists, listScores, loadScore, markExported, renameScore, saveScore, savePlaylist, type Entry, addPdf, loadFile,
 } from '../library';
 import { moveItem, withScore, withScores, type Playlist } from '../playlists';
 import { layout, ledgerLines, snapToStave } from '../layout';
@@ -24,7 +24,8 @@ import { readLetter } from '../letters';
 import type { Stroke } from '../model';
 import type { Paper } from '../pdf';
 import { deliver, type DeliverEnv } from '../share';
-import { downloadBlob, pickScoreFile } from '../storage/web';
+import { downloadBlob, pickFile, pickScoreFile } from '../storage/web';
+import { checkPdf, openPdf, pdfName, type PdfPages } from '../pdfdoc';
 import { Stage } from '../ui/stage';
 import { watchForUpdates } from '../ui/update';
 import { clamp } from '../util';
@@ -63,7 +64,7 @@ const LETTER_PAUSE_MS = 900;
 
 export type RowAction = 'open' | 'rename' | 'duplicate' | 'playlists' | 'removeFromPlaylist' | 'export' | 'pdf' | 'delete';
 
-export type LibraryTab = 'scores' | 'playlists';
+export type LibraryTab = 'scores' | 'pdfs' | 'playlists';
 
 /** What the screen shows. A new object after every change, so React can compare it. */
 export type AppView = {
@@ -75,6 +76,8 @@ export type AppView = {
   /** The playlist shown on the Playlists tab, or null for the list of playlists. */
   openPlaylist: string | null;
   scoreName: string | null;
+  /** The open score is an imported PDF: its pages are fixed and it has no staves. */
+  pdf: boolean;
   pageIndex: number;
   pageCount: number;
   /** Full screen: no bars, the whole page, and a swipe turns the page. */
@@ -119,6 +122,8 @@ export class AppController {
   /** The browser is in full screen for us, so leaving it ends our full screen too. */
   private askedBrowserFullScreen = false;
   private stage: Stage | null = null;
+  /** The open PDF's pages, once pdf.js has read them, and the stored file they come from. */
+  private pdfPages: { file: string; pages: PdfPages } | null = null;
   private mounted = false;
   private storageWarned = false;
   private updateIfReady: () => void = () => {};
@@ -181,6 +186,7 @@ export class AppController {
       playlists: this.playlists,
       openPlaylist: this.openPlaylistId,
       scoreName: s?.name ?? null,
+      pdf: s?.pdf !== undefined,
       pageIndex: this.pageIndex,
       pageCount: s?.pages.length ?? 0,
       fullScreen: this.fullScreen,
@@ -208,6 +214,7 @@ export class AppController {
     this.stage = new Stage({
       score: () => this.score,
       pageIndex: () => this.pageIndex,
+      pdf: () => (this.score?.pdf && this.pdfPages?.file === this.score.pdf.file ? this.pdfPages.pages : null),
       tool: () =>
         this.toolKind === 'eraser' ? { kind: 'eraser' } : { kind: 'pen', width: PEN_WIDTHS[this.toolKind === 'chord' ? 1 : this.penIndex] },
       strokeDone: drawn => {
@@ -541,7 +548,7 @@ export class AppController {
   // ---------------------------------------------------------------- transpose
 
   openTranspose(): void {
-    if (!this.score) return;
+    if (!this.score || this.score.pdf) return;
     this.readLetterNow();
     this.stage?.finishInput();
     this.openDialog({ kind: 'transpose', key: scoreKey(this.score), handDrawn: handDrawnStrokes(this.score) });
@@ -621,6 +628,49 @@ export class AppController {
     this.stage?.scrollToTop();
     this.stage?.refit();
     this.emit();
+    if (next.pdf && this.pdfPages?.file !== next.pdf.file) void this.loadPdf(next.pdf.file);
+  }
+
+  private closePdf(): void {
+    this.pdfPages?.pages.destroy();
+    this.pdfPages = null;
+  }
+
+  /** Reads the open score's PDF and draws its page; the page stays blank until then. */
+  private async loadPdf(file: string): Promise<void> {
+    this.closePdf();
+    try {
+      const data = await loadFile(file);
+      if (!data) throw new Error('The PDF of this score is missing from this browser.');
+      const pages = await openPdf(data);
+      if (this.score?.pdf?.file !== file) return pages.destroy();   // another score opened meanwhile
+      this.pdfPages = { file, pages };
+      this.stage?.redrawStaff();
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'This PDF cannot be read.');
+    }
+  }
+
+  /** Imports a PDF as a new item on the PDFs tab and opens it. */
+  async importPdf(): Promise<void> {
+    try {
+      const file = await pickFile('.pdf,application/pdf');
+      if (!file) return;
+      const data = await file.arrayBuffer();
+      const problem = checkPdf(data);
+      if (problem) return window.alert(problem);
+      const pages = await openPdf(data);
+      const id = await addPdf(pdfName(file.name), data, pages.count);
+      const score = await loadScore(id);
+      if (!score?.pdf) throw new Error('The browser could not store the PDF.');
+      this.closePdf();
+      this.pdfPages = { file: score.pdf.file, pages };
+      this.libraryTab = 'pdfs';
+      this.openScore(id, score);
+      this.stage?.redrawStaff();
+    } catch (err) {
+      window.alert(`Could not import this PDF. ${err instanceof Error ? err.message : ''}`);
+    }
   }
 
   // ---------------------------------------------------------------- editor
@@ -675,7 +725,7 @@ export class AppController {
   }
 
   addPage(): void {
-    if (!this.score) return;
+    if (!this.score || this.score.pdf) return;   // a PDF's pages are its own
     this.stage?.finishInput();
     this.history.exec(this.score, { type: 'addPage' });
     this.changed();
@@ -684,7 +734,7 @@ export class AppController {
 
   /** Asks first, because the page and everything on it go. Undo puts it back. */
   askRemovePage(): void {
-    if (this.score && this.score.pages.length > 1) this.openDialog({ kind: 'removePage' });
+    if (this.score && !this.score.pdf && this.score.pages.length > 1) this.openDialog({ kind: 'removePage' });
   }
 
   removePage(): void {
@@ -795,6 +845,7 @@ export class AppController {
     await this.saver.flush();
     this.score = null;
     this.currentId = null;
+    this.closePdf();
     this.history.clear();
     this.remember(null);
     this.stage?.refit();

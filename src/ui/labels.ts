@@ -5,6 +5,7 @@ const EXPORT_NOTE = { never: 'Not exported', stale: 'Changed since export', curr
 
 /** The note at the end of a row. With a Google account it is the sync state. Without one it is the export state. */
 export function rowNote(entry: Entry, cloud: boolean): { text: string; tone: 'current' | 'stale' | 'never' } {
+  if (entry.file) return { text: 'On this device', tone: 'current' };   // PDFs do not sync or export yet
   if (cloud || entry.sync) {
     const synced = entry.sync !== null && entry.updatedAt <= entry.sync.localAt;
     return synced ? { text: 'In Google Drive', tone: 'current' } : { text: 'Not synced yet', tone: 'stale' };
@@ -15,7 +16,7 @@ export function rowNote(entry: Entry, cloud: boolean): { text: string; tone: 'cu
 
 export function rowDetails(entry: Entry): string {
   const when = new Date(entry.updatedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-  const staves = entry.arrangement === 'piano' ? 'Piano' : '1 stave';
+  const staves = entry.file ? 'PDF' : entry.arrangement === 'piano' ? 'Piano' : '1 stave';
   return `${staves} · ${entry.pages} ${entry.pages === 1 ? 'page' : 'pages'} · ${when}`;
 }
 

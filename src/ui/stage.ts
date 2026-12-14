@@ -3,6 +3,7 @@ import { InputPolicy, type Effect, type PointerKind } from '../input';
 import { inTitleBox, layout } from '../layout';
 import { PAGE_H, PAGE_W, type Score, type Stroke } from '../model';
 import { canvasText, drawInkLayer, drawStaffLayer, setInkStyle } from '../render';
+import type { PdfPages } from '../pdfdoc';
 import { isRepeatTap } from '../notes';
 import { isDoubleTap, isTap, type Tap } from '../tap';
 import { type Anchor, anchor, canvasRatio, clampZoom, fit, type Fit, nextView, nextZoom, pageSize, placeAxis, swipeDirection, zoomAbout, zoomLabel, zoomSteps } from '../view';
@@ -19,6 +20,8 @@ export type Tool = { kind: 'pen'; width: number } | { kind: 'eraser' };
 export type StageHost = {
   score(): Score | null;
   pageIndex(): number;
+  /** The pages of the open PDF, or null for a score, or while the PDF is still loading. */
+  pdf(): PdfPages | null;
   tool(): Tool;
   /** The user finished a stroke. The stage has not added it to the score. */
   strokeDone(stroke: Stroke): void;
@@ -237,7 +240,27 @@ export class Stage {
     const score = this.host.score();
     if (!score) return;
     this.prepare(this.staffCanvas, this.staffCtx);
+    if (score.pdf) return this.drawPdfPage(score);
     drawStaffLayer(this.staffCtx, score, this.host.pageIndex(), canvasText(this.staffCtx));
+  }
+
+  /**
+   * Draws the PDF page under the ink. The last drawing of the page shows at once, even
+   * at another zoom; a sharp one for this size follows, and then the next page is drawn
+   * ahead so a page turn shows at once.
+   */
+  private drawPdfPage(score: Score): void {
+    const pdf = this.host.pdf();
+    if (!pdf) return;
+    const index = this.host.pageIndex();
+    const shown = pdf.image(index);
+    if (shown) this.staffCtx.drawImage(shown.image, shown.box.x, shown.box.y, shown.box.w, shown.box.h);
+    const width = this.staffCanvas.width;
+    void pdf.render(index, width).then(fresh => {
+      const same = this.host.score() === score && this.host.pageIndex() === index;
+      if (fresh && same) this.redrawStaff();
+      if (same && index + 1 < pdf.count) void pdf.render(index + 1, width);
+    });
   }
 
   redrawInk(): void {

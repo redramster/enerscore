@@ -1,4 +1,4 @@
-import { parseScore, serializeScore, type Arrangement, type Score } from './model';
+import { createPdfScore, parseScore, serializeScore, type Arrangement, type Score } from './model';
 import { withScore, type Playlist } from './playlists';
 
 /**
@@ -17,6 +17,8 @@ export type Entry = {
   exportedAt: number | null;
   /** The Drive file of the score, or null when the score was never synced. */
   sync: SyncInfo | null;
+  /** For an imported PDF, the id of the PDF in the file store; null for a score. */
+  file: string | null;
 };
 /** The state of both sides at the last sync. A difference from it shows which side changed. */
 export type SyncInfo = {
@@ -34,6 +36,8 @@ const DB_NAME = 'enerscore';
 const STORE = 'scores';
 const DELETED = 'deleted';
 const PLAYLISTS = 'playlists';
+/** The imported PDF files, as { id, data: ArrayBuffer }. */
+const FILES = 'files';
 /** Version 1 of the database had one unsaved score in this store. */
 const OLD_STORE = 'draft';
 
@@ -45,15 +49,26 @@ function request<T>(r: IDBRequest<T>): Promise<T> {
 }
 
 function toStored(id: string, score: Score, updatedAt: number, exportedAt: number | null, sync: SyncInfo | null): Stored {
-  return { id, name: score.name, arrangement: score.arrangement, pages: score.pages.length, updatedAt, exportedAt, sync, score: serializeScore(score) };
+  return {
+    id,
+    name: score.name,
+    arrangement: score.arrangement,
+    pages: score.pages.length,
+    updatedAt,
+    exportedAt,
+    sync,
+    file: score.pdf?.file ?? null,
+    score: serializeScore(score),
+  };
 }
 
 function openDb(idb: IDBFactory): Promise<IDBDatabase> {
-  const open = idb.open(DB_NAME, 4);
+  const open = idb.open(DB_NAME, 5);
   open.onupgradeneeded = event => {
     const db = open.result;
     if (event.oldVersion < 3) db.createObjectStore(DELETED, { keyPath: 'id' });
     if (event.oldVersion < 4) db.createObjectStore(PLAYLISTS, { keyPath: 'id' });
+    if (event.oldVersion < 5) db.createObjectStore(FILES, { keyPath: 'id' });
     if (event.oldVersion >= 2) return;
     const scores = db.createObjectStore(STORE, { keyPath: 'id' });
     if (!db.objectStoreNames.contains(OLD_STORE)) return;
@@ -98,7 +113,7 @@ const putStored = (record: Stored, idb: IDBFactory) => withStore(idb, 'readwrite
 export async function listScores(idb: IDBFactory = indexedDB): Promise<Entry[]> {
   const all = await withStore<Stored[]>(idb, 'readonly', s => s.getAll());
   return all
-    .map(({ score: _score, ...entry }) => ({ ...entry, sync: entry.sync ?? null }))
+    .map(({ score: _score, ...entry }) => ({ ...entry, sync: entry.sync ?? null, file: entry.file ?? null }))
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
@@ -138,12 +153,15 @@ export async function duplicateScore(id: string, idb: IDBFactory = indexedDB, no
 
 /** remember: the user deleted the score here, so the next sync deletes its Drive file too. */
 export async function deleteScore(id: string, idb: IDBFactory = indexedDB, { remember = true } = {}): Promise<void> {
-  const record = remember ? await getStored(id, idb) : undefined;
+  const record = await getStored(id, idb);
   await withStore(idb, 'readwrite', s => s.delete(id));
+  // A duplicate shares the PDF file, so the file goes only with the last score that shows it.
+  const file = record?.file;
+  if (file && !(await listScores(idb)).some(e => e.file === file)) await withStore(idb, 'readwrite', s => s.delete(file), FILES);
   for (const list of await listPlaylists(idb)) {
     if (list.scoreIds.includes(id)) await savePlaylist(withScore(list, id, false), idb);
   }
-  if (record?.sync) await withStore(idb, 'readwrite', s => s.put({ id, fileId: record.sync!.fileId } satisfies Deleted), DELETED);
+  if (remember && record?.sync) await withStore(idb, 'readwrite', s => s.put({ id, fileId: record.sync!.fileId } satisfies Deleted), DELETED);
 }
 
 export function listDeleted(idb: IDBFactory = indexedDB): Promise<Deleted[]> {
@@ -192,6 +210,19 @@ export async function clearSync(idb: IDBFactory = indexedDB): Promise<void> {
     if (record.sync) await putStored({ ...record, sync: null }, idb);
   }
   await withStore(idb, 'readwrite', s => s.clear(), DELETED);
+}
+
+/** Stores an imported PDF and adds its score, with no ink yet. Returns the id of the score. */
+export async function addPdf(name: string, data: ArrayBuffer, pageCount: number, idb: IDBFactory = indexedDB, now = Date.now()): Promise<string> {
+  const file = crypto.randomUUID();
+  await withStore(idb, 'readwrite', s => s.put({ id: file, data }), FILES);
+  return addScore(createPdfScore(name, file, pageCount), idb, now);
+}
+
+/** The bytes of a stored PDF, or null when it is gone. */
+export async function loadFile(file: string, idb: IDBFactory = indexedDB): Promise<ArrayBuffer | null> {
+  const record = await withStore<{ id: string; data: ArrayBuffer } | undefined>(idb, 'readonly', s => s.get(file), FILES);
+  return record?.data ?? null;
 }
 
 /** The playlists, by name. */
