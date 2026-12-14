@@ -185,7 +185,7 @@ input.invalid { border-color: #c0392b; }
 /* ---------- Scores screen: top bar ---------- */
 .libBar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 22px; }
 .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.logoMark { width: 34px; height: 34px; flex: none; }
+.logoMark { width: 48px; height: 48px; flex: none; }
 .logoWord { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
 .notice { font-size: 13px; margin: -12px 0 16px; color: var(--muted); }
 .notice.problem { color: #c0392b; }
