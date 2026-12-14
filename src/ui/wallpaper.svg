@@ -1,28 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180" viewBox="0 0 180 180">
-  <g fill="#3b1f5e" fill-opacity="0.055">
-    <g transform="translate(26 40) rotate(-12)">
-      <ellipse cx="0" cy="0" rx="6" ry="4.4" transform="rotate(-20)"/>
-      <rect x="4.6" y="-26" width="1.8" height="25"/>
-      <path d="M6.4 -26c2 5 9 7 8 15c3-8-4-11-6-15z"/>
-    </g>
-    <g transform="translate(112 30) rotate(8)">
-      <ellipse cx="0" cy="0" rx="5.4" ry="4" transform="rotate(-20)"/>
-      <ellipse cx="18" cy="-4" rx="5.4" ry="4" transform="rotate(-20 18 -4)"/>
-      <rect x="4.1" y="-24" width="1.6" height="23"/>
-      <rect x="22.1" y="-28" width="1.6" height="23"/>
-      <path d="M4.1 -24l19.6 -4v3.6l-19.6 4z"/>
-    </g>
-    <g transform="translate(70 118) rotate(14)">
-      <ellipse cx="0" cy="0" rx="6" ry="4.4" transform="rotate(-20)"/>
-      <rect x="4.6" y="-24" width="1.8" height="23"/>
-    </g>
-    <g transform="translate(150 128) rotate(-8)">
-      <path d="M-4 -9v18M2 -11v18" stroke="#3b1f5e" stroke-opacity="0.055" stroke-width="1.6" fill="none"/>
-      <path d="M-7 -2l12 -3v3l-12 3zM-7 5l12 -3v3l-12 3z"/>
-    </g>
-    <g transform="translate(20 150) rotate(6)">
-      <ellipse cx="0" cy="0" rx="5.4" ry="4" transform="rotate(-20)" fill="none" stroke="#3b1f5e" stroke-opacity="0.055" stroke-width="1.6"/>
-      <rect x="4.1" y="-22" width="1.6" height="21"/>
-    </g>
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36">
+  <g fill="#3b1f5e" fill-opacity="0.09">
+    <circle cx="0" cy="0" r="0.9"/>
+    <circle cx="36" cy="0" r="0.9"/>
+    <circle cx="0" cy="36" r="0.9"/>
+    <circle cx="36" cy="36" r="0.9"/>
+    <circle cx="18" cy="18" r="0.9"/>
   </g>
 </svg>
