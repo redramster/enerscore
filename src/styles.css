@@ -144,8 +144,7 @@ input.invalid { border-color: #c0392b; }
   opacity: 0; visibility: hidden; pointer-events: none; transform: scale(1.04);
   transition: opacity .32s ease, transform .32s cubic-bezier(.2, .7, .2, 1), visibility 0s linear .32s;
   overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch;
-  background: var(--stage) url('./ui/wallpaper.svg') repeat;
-  background-attachment: local;
+  background: var(--stage);
   padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
 }
 #library.open {
@@ -155,7 +154,7 @@ input.invalid { border-color: #c0392b; }
 @media (prefers-reduced-motion: reduce) {
   #library, #library.open { transition: none; transform: none; }
 }
-/* The content column is plain; the dots show only beside it. */
+/* The content column is lighter than the area beside it. */
 .libInner {
   box-sizing: border-box; max-width: 768px; min-height: 100%; margin: 0 auto;
   padding: calc(env(safe-area-inset-top) + 24px) 24px 32px; background: var(--surface);
