@@ -1,7 +1,9 @@
 import { useEffect } from 'react';
 import type { AppController } from '../app/controller';
 import { AppContext, useApp } from './context';
-import { ChordVariationsDialog, LineOptionsDialog, TransposeDialog, NewScoreDialog, PdfDialog, QrDialog, RemovePageDialog, RenameDialog, RowDialog } from './dialogs';
+import {
+  ChordVariationsDialog, LineOptionsDialog, NewScoreDialog, PdfDialog, PlaylistMenuDialog, QrDialog, RemovePageDialog, RenameDialog, RowDialog, ScorePlaylistsDialog, TransposeDialog,
+} from './dialogs';
 import { Library } from './Library';
 import { PAGE_H, PAGE_W } from '../model';
 import { Icons } from './icons';
@@ -80,7 +82,37 @@ function Dialogs() {
     case 'rename':
       return <RenameDialog initial={dialog.entry ? dialog.entry.name : (view.scoreName ?? '')} onRename={name => app.rename(name)} onCancel={close} />;
     case 'row':
-      return <RowDialog entry={dialog.entry} onAction={action => void app.rowAction(action, dialog.entry)} onCancel={close} />;
+      return <RowDialog entry={dialog.entry} playlist={dialog.playlist?.name} onAction={action => void app.rowAction(action, dialog.entry)} onCancel={close} />;
+    case 'playlistName':
+      return (
+        <RenameDialog
+          initial={dialog.playlist?.name ?? ''}
+          title={dialog.playlist ? 'Rename playlist' : 'New playlist'}
+          action={dialog.playlist ? 'Rename' : 'Create'}
+          onRename={name => void app.namePlaylist(name)}
+          onCancel={close}
+        />
+      );
+    case 'playlistMenu':
+      return (
+        <PlaylistMenuDialog
+          name={dialog.playlist.name}
+          onRename={() => app.openDialog({ kind: 'playlistName', playlist: dialog.playlist })}
+          onDelete={() => void app.deletePlaylist(dialog.playlist)}
+          onCancel={close}
+        />
+      );
+    case 'scorePlaylists':
+      return (
+        <ScorePlaylistsDialog
+          name={dialog.entry.name}
+          playlists={view.playlists}
+          scoreId={dialog.entry.id}
+          onToggle={(listId, member) => void app.setInPlaylist(listId, dialog.entry.id, member)}
+          onNew={() => app.openDialog({ kind: 'playlistName', playlist: null, scoreId: dialog.entry.id })}
+          onClose={close}
+        />
+      );
     case 'pdf':
       return <PdfDialog onPaper={paper => void app.exportPdf(paper)} onCancel={close} />;
     case 'qr':

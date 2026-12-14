@@ -225,16 +225,32 @@ function songScore(fields: string[]): Score | null {
   return score;
 }
 
+/** The decoded body of each iReal Pro link in a text. */
+function linkBodies(text: string): string[] {
+  return findIRealLinks(text).map(link => {
+    const body = link.replace(/^ireal(?:b|book):\/\//, '');
+    try {
+      return decodeURIComponent(body);
+    } catch {
+      return body;   // Already decoded.
+    }
+  });
+}
+
+/** The name of the iReal Pro playlist in a text, or null. It follows the last song of a link with several songs. */
+export function irealPlaylistName(text: string): string | null {
+  for (const body of linkBodies(text)) {
+    const parts = body.split('===');
+    const last = parts[parts.length - 1].trim();
+    if (parts.length > 1 && last && !last.includes('=')) return last;
+  }
+  return null;
+}
+
 /** The songs of an iReal Pro link, or of a text (such as an exported HTML page) with such links. */
 export function readIReal(text: string): Score[] {
   const scores: Score[] = [];
-  for (const link of findIRealLinks(text)) {
-    let body = link.replace(/^ireal(?:b|book):\/\//, '');
-    try {
-      body = decodeURIComponent(body);
-    } catch {
-      // Already decoded.
-    }
+  for (const body of linkBodies(text)) {
     for (const song of body.split('===')) {
       const score = songScore(song.split('='));
       if (score) scores.push(score);

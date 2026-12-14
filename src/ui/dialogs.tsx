@@ -5,6 +5,7 @@ import { INTERVALS, intervalBetweenKeys, keyName, transposeKey, type Interval } 
 import type { Entry } from '../library';
 import { DEFAULT_BARS, MAX_BARS, MAX_VOLTA, MIN_BARS, TIME_SIGNATURES, type Arrangement, type BarOptions, type LineOptions } from '../model';
 import type { Paper } from '../pdf';
+import type { Playlist } from '../playlists';
 import { handDrawnText } from '../transpose';
 import { clamp } from '../util';
 
@@ -113,7 +114,20 @@ export function NewScoreDialog({ onCreate, onCancel }: { onCreate(name: string, 
   );
 }
 
-export function RenameDialog({ initial, onRename, onCancel }: { initial: string; onRename(name: string): void; onCancel(): void }) {
+/** Asks for a name: a score's new name by default, or a playlist's with another title and button. */
+export function RenameDialog({
+  initial,
+  title = 'Rename score',
+  action = 'Rename',
+  onRename,
+  onCancel,
+}: {
+  initial: string;
+  title?: string;
+  action?: string;
+  onRename(name: string): void;
+  onCancel(): void;
+}) {
   const [name, setName] = useState(initial);
   const [invalid, setInvalid] = useState(false);
   const ref = useRef<HTMLInputElement>(null);
@@ -137,7 +151,7 @@ export function RenameDialog({ initial, onRename, onCancel }: { initial: string;
   return (
     <Overlay onClose={onCancel}>
       <form className="card" autoComplete="off" noValidate onSubmit={submit}>
-        <h2>Rename score</h2>
+        <h2>{title}</h2>
         <div className="field">
           <label htmlFor="fRename">Name</label>
           <input
@@ -156,7 +170,7 @@ export function RenameDialog({ initial, onRename, onCancel }: { initial: string;
         </div>
         <div className="actions">
           <button type="button" className="btn" onClick={onCancel}>Cancel</button>
-          <button type="submit" className="btn primary">Rename</button>
+          <button type="submit" className="btn primary">{action}</button>
         </div>
       </form>
     </Overlay>
@@ -167,12 +181,14 @@ const ROW_ACTIONS: { action: RowAction; label: string; className?: string }[] = 
   { action: 'open', label: 'Open', className: 'primary' },
   { action: 'rename', label: 'Rename…' },
   { action: 'duplicate', label: 'Duplicate' },
+  { action: 'playlists', label: 'Playlists…' },
   { action: 'export', label: 'Export score file' },
   { action: 'pdf', label: 'PDF…' },
   { action: 'delete', label: 'Delete', className: 'danger' },
 ];
 
-export function RowDialog({ entry, onAction, onCancel }: { entry: Entry; onAction(action: RowAction): void; onCancel(): void }) {
+/** The actions of a score on the list. In a playlist's view it can also leave that playlist. */
+export function RowDialog({ entry, playlist, onAction, onCancel }: { entry: Entry; playlist?: string; onAction(action: RowAction): void; onCancel(): void }) {
   return (
     <Overlay onClose={onCancel}>
       <div className="card">
@@ -183,6 +199,11 @@ export function RowDialog({ entry, onAction, onCancel }: { entry: Entry; onActio
               {label}
             </button>
           ))}
+          {playlist !== undefined && (
+            <button type="button" className="btn" onClick={() => onAction('removeFromPlaylist')}>
+              Remove from “{playlist}”
+            </button>
+          )}
           <button type="button" className="btn link" onClick={onCancel}>Cancel</button>
         </div>
       </div>
@@ -516,6 +537,68 @@ export function QrDialog({ onClose }: { onClose(): void }) {
         )}
         <p className="note center">The code opens the app only. It does not transfer the score.</p>
         <div className="actions">
+          <button type="button" className="btn primary" onClick={onClose}>Done</button>
+        </div>
+      </div>
+    </Overlay>
+  );
+}
+
+/** A playlist's own actions. */
+export function PlaylistMenuDialog({ name, onRename, onDelete, onCancel }: { name: string; onRename(): void; onDelete(): void; onCancel(): void }) {
+  return (
+    <Overlay onClose={onCancel}>
+      <div className="card">
+        <h2>{name}</h2>
+        <div className="choices">
+          <button type="button" className="btn" onClick={onRename}>Rename…</button>
+          <button type="button" className="btn danger" onClick={onDelete}>Delete playlist</button>
+          <button type="button" className="btn link" onClick={onCancel}>Cancel</button>
+        </div>
+      </div>
+    </Overlay>
+  );
+}
+
+/** The playlists a score is in. Each tick puts it in or takes it out at once. */
+export function ScorePlaylistsDialog({
+  name,
+  playlists,
+  scoreId,
+  onToggle,
+  onNew,
+  onClose,
+}: {
+  name: string;
+  playlists: Playlist[];
+  scoreId: string;
+  onToggle(listId: string, member: boolean): void;
+  onNew(): void;
+  onClose(): void;
+}) {
+  return (
+    <Overlay onClose={onClose}>
+      <div className="card">
+        <h2>Playlists</h2>
+        <p className="note">Choose the playlists for “{name}”. A score can be in more than one.</p>
+        {playlists.length > 0 ? (
+          <div className="checks">
+            {playlists.map(p => {
+              const member = p.scoreIds.includes(scoreId);
+              return (
+                <label key={p.id} className={member ? 'check on' : 'check'}>
+                  <input type="checkbox" checked={member} onChange={e => onToggle(p.id, e.target.checked)} />
+                  <span>{p.name}</span>
+                  <span className="count">{p.scoreIds.length}</span>
+                </label>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="note">There are no playlists yet.</p>
+        )}
+        <div className="choices">
+          <button type="button" className="btn" onClick={onNew}>New playlist with this score…</button>
           <button type="button" className="btn primary" onClick={onClose}>Done</button>
         </div>
       </div>

@@ -1,5 +1,5 @@
 import { parseScore, type Score } from '../model';
-import { isIReal, readIReal } from '../ireal';
+import { irealPlaylistName, isIReal, readIReal } from '../ireal';
 import { readMusicXml, unzipMxl } from '../musicxml';
 
 /**
@@ -18,7 +18,10 @@ export function downloadBlob(blob: Blob, name: string): void {
 }
 
 /** Lets the user pick a score file. Resolves with null when the user cancels. Rejects when the file is not a score. */
-export function pickScoreFile(): Promise<Score[] | null> {
+/** The scores of a picked file, and the name of the playlist they came in, if any. */
+export type Imported = { scores: Score[]; playlist: string | null };
+
+export function pickScoreFile(): Promise<Imported | null> {
   return new Promise((resolve, reject) => {
     const input = document.createElement('input');
     input.type = 'file';
@@ -52,20 +55,27 @@ export function pickScoreFile(): Promise<Score[] | null> {
   });
 }
 
+const one = (score: Score): Imported => ({ scores: [score], playlist: null });
+
 /**
  * The scores in a picked file: an Enerscore score file, a MusicXML file, a compressed
  * MusicXML (.mxl) file, or iReal Pro songs (an exported HTML page or a text with
  * irealb:// links), which can be many.
  */
-export async function readScoreFile(file: File): Promise<Score[]> {
+export async function readScoreFile(file: File): Promise<Imported> {
   const bytes = new Uint8Array(await file.arrayBuffer());
   // A zip file starts with "PK".
-  if (/\.mxl$/i.test(file.name) || (bytes[0] === 0x50 && bytes[1] === 0x4b)) return [readMusicXml(unzipMxl(bytes), file.name)];
+  if (/\.mxl$/i.test(file.name) || (bytes[0] === 0x50 && bytes[1] === 0x4b)) return one(readMusicXml(unzipMxl(bytes), file.name));
   const text = new TextDecoder().decode(bytes);
-  if (isIReal(text)) return readIReal(text);
-  if (/\.(musicxml|xml)$/i.test(file.name) || text.trimStart().startsWith('<?xml') || text.includes('<score-partwise')) return [readMusicXml(text, file.name)];
+  if (isIReal(text)) {
+    // Several songs are a playlist: by its own name, or else by the file's name.
+    const scores = readIReal(text);
+    const playlist = scores.length > 1 ? (irealPlaylistName(text) ?? file.name.replace(/\.[^.]+$/, '')) : null;
+    return { scores, playlist };
+  }
+  if (/\.(musicxml|xml)$/i.test(file.name) || text.trimStart().startsWith('<?xml') || text.includes('<score-partwise')) return one(readMusicXml(text, file.name));
   try {
-    return [parseScore(text)];
+    return one(parseScore(text));
   } catch {
     throw new Error('Choose an Enerscore score file (.json), a MusicXML file (.musicxml, .xml, .mxl) or an iReal Pro song (.html).');
   }

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addScore, deleteScore, duplicateScore, exportState, forgetDeleted, listDeleted, listScores, loadRecord, loadScore,
   clearSync, markExported, putRemote, renameScore, saveScore, setSync,
+  addPlaylist, deletePlaylist, listPlaylists, savePlaylist,
 } from './library';
 import { createScore, serializeScore } from './model';
 
@@ -197,5 +198,31 @@ describe('change of Google account', () => {
     await clearSync(idb);
     expect(await listScores(idb)).toEqual([expect.objectContaining({ id: a, sync: null, updatedAt: 1000 })]);
     expect(await listDeleted(idb)).toEqual([]);
+  });
+});
+
+describe('playlists in the library', () => {
+  it('keeps playlists by name, and a score can be in more than one', async () => {
+    const idb = new IDBFactory();
+    const a = await addScore(sample('A'), idb);
+    const b = await addScore(sample('B'), idb);
+    const gig = await addPlaylist('Gig', [b, a], idb, 1);
+    await addPlaylist('Ballads', [a], idb, 1);
+    expect((await listPlaylists(idb)).map(p => [p.name, p.scoreIds])).toEqual([['Ballads', [a]], ['Gig', [b, a]]]);
+    await savePlaylist({ ...gig, name: 'Friday gig' }, idb);
+    expect((await listPlaylists(idb)).map(p => p.name)).toEqual(['Ballads', 'Friday gig']);
+    await deletePlaylist(gig.id, idb);
+    expect((await listPlaylists(idb)).map(p => p.name)).toEqual(['Ballads']);
+    expect(await listScores(idb)).toHaveLength(2);   // deleting a playlist keeps its scores
+  });
+
+  it('takes a deleted score out of every playlist', async () => {
+    const idb = new IDBFactory();
+    const a = await addScore(sample('A'), idb);
+    const b = await addScore(sample('B'), idb);
+    await addPlaylist('Gig', [a, b], idb);
+    await addPlaylist('Ballads', [a], idb);
+    await deleteScore(a, idb);
+    expect((await listPlaylists(idb)).map(p => p.scoreIds)).toEqual([[], [b]]);
   });
 });

@@ -10,27 +10,36 @@ const u8 = (t: string) => new Uint8Array([...strToU8(t)]);
 
 describe('readScoreFile', () => {
   it('reads an Enerscore score file', async () => {
-    const [s] = await readScoreFile(new File([serializeScore(createScore('Mine'))], 'Mine.score.json'));
+    const [s] = (await readScoreFile(new File([serializeScore(createScore('Mine'))], 'Mine.score.json'))).scores;
     expect(s.name).toBe('Mine');
   });
 
   it('reads a MusicXML file', async () => {
-    const [s] = await readScoreFile(new File([XML], 'song.musicxml'));
+    const [s] = (await readScoreFile(new File([XML], 'song.musicxml'))).scores;
     expect(s.name).toBe('Song');
     expect(s.pages[0].strokes.length).toBeGreaterThan(0);
   });
 
   it('reads a compressed .mxl file', async () => {
     const zip = zipSync({ 'META-INF/container.xml': u8('<container><rootfiles><rootfile full-path="song.xml"/></rootfiles></container>'), 'song.xml': u8(XML) });
-    const [s] = await readScoreFile(new File([new Uint8Array(zip)], 'song.mxl'));
+    const [s] = (await readScoreFile(new File([new Uint8Array(zip)], 'song.mxl'))).scores;
     expect(s.name).toBe('Song');
   });
 
   it('reads every song of an iReal Pro playlist page', async () => {
     const song = (title: string) => [title, 'X', '', 'Swing', 'C', '', `1r34LbKcu7${scramble('[T44C^7XyQZ')}`].join('=');
     const html = `<html><a href="irealb://${encodeURIComponent([song('One'), song('Two'), 'List'].join('==='))}">List</a></html>`;
-    const scores = await readScoreFile(new File([html], 'List.html'));
+    const { scores, playlist } = await readScoreFile(new File([html], 'List.html'));
     expect(scores.map(s => s.name)).toEqual(['One', 'Two']);
+    expect(playlist).toBe('List');
+  });
+
+  it('names an iReal Pro playlist with no name after its file, and makes no playlist for one song', async () => {
+    const song = (title: string) => [title, 'X', '', 'Swing', 'C', '', `1r34LbKcu7${scramble('[T44C^7XyQZ')}`].join('=');
+    const two = `irealb://${encodeURIComponent([song('One'), song('Two')].join('==='))}`;
+    expect((await readScoreFile(new File([two], 'Friday gig.txt'))).playlist).toBe('Friday gig');
+    const single = `irealb://${encodeURIComponent(song('One'))}`;
+    expect((await readScoreFile(new File([single], 'One.txt'))).playlist).toBeNull();
   });
 
   it('names the files it can open when the file is something else', async () => {

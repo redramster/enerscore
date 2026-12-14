@@ -1,4 +1,5 @@
 import { parseScore, serializeScore, type Arrangement, type Score } from './model';
+import { withScore, type Playlist } from './playlists';
 
 /**
  * The scores that the browser keeps (IndexedDB). Every change to the open score is
@@ -32,6 +33,7 @@ type Stored = Entry & { score: string };
 const DB_NAME = 'enerscore';
 const STORE = 'scores';
 const DELETED = 'deleted';
+const PLAYLISTS = 'playlists';
 /** Version 1 of the database had one unsaved score in this store. */
 const OLD_STORE = 'draft';
 
@@ -47,10 +49,11 @@ function toStored(id: string, score: Score, updatedAt: number, exportedAt: numbe
 }
 
 function openDb(idb: IDBFactory): Promise<IDBDatabase> {
-  const open = idb.open(DB_NAME, 3);
+  const open = idb.open(DB_NAME, 4);
   open.onupgradeneeded = event => {
     const db = open.result;
     if (event.oldVersion < 3) db.createObjectStore(DELETED, { keyPath: 'id' });
+    if (event.oldVersion < 4) db.createObjectStore(PLAYLISTS, { keyPath: 'id' });
     if (event.oldVersion >= 2) return;
     const scores = db.createObjectStore(STORE, { keyPath: 'id' });
     if (!db.objectStoreNames.contains(OLD_STORE)) return;
@@ -137,6 +140,9 @@ export async function duplicateScore(id: string, idb: IDBFactory = indexedDB, no
 export async function deleteScore(id: string, idb: IDBFactory = indexedDB, { remember = true } = {}): Promise<void> {
   const record = remember ? await getStored(id, idb) : undefined;
   await withStore(idb, 'readwrite', s => s.delete(id));
+  for (const list of await listPlaylists(idb)) {
+    if (list.scoreIds.includes(id)) await savePlaylist(withScore(list, id, false), idb);
+  }
   if (record?.sync) await withStore(idb, 'readwrite', s => s.put({ id, fileId: record.sync!.fileId } satisfies Deleted), DELETED);
 }
 
@@ -186,4 +192,26 @@ export async function clearSync(idb: IDBFactory = indexedDB): Promise<void> {
     if (record.sync) await putStored({ ...record, sync: null }, idb);
   }
   await withStore(idb, 'readwrite', s => s.clear(), DELETED);
+}
+
+/** The playlists, by name. */
+export async function listPlaylists(idb: IDBFactory = indexedDB): Promise<Playlist[]> {
+  const all = await withStore<Playlist[]>(idb, 'readonly', s => s.getAll(), PLAYLISTS);
+  return all.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Adds a playlist and returns it. */
+export async function addPlaylist(name: string, scoreIds: string[] = [], idb: IDBFactory = indexedDB, now = Date.now()): Promise<Playlist> {
+  const list: Playlist = { id: crypto.randomUUID(), name, scoreIds, updatedAt: now };
+  await savePlaylist(list, idb);
+  return list;
+}
+
+export async function savePlaylist(list: Playlist, idb: IDBFactory = indexedDB): Promise<void> {
+  await withStore(idb, 'readwrite', s => s.put(list), PLAYLISTS);
+}
+
+/** Deletes the playlist. Its scores stay in the list of scores. */
+export async function deletePlaylist(id: string, idb: IDBFactory = indexedDB): Promise<void> {
+  await withStore(idb, 'readwrite', s => s.delete(id), PLAYLISTS);
 }

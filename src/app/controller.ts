@@ -2,7 +2,10 @@ import { Autosaver } from '../autosave';
 import type { Account, AuthState, GoogleAuth } from '../google/auth';
 import { loadGoogle } from '../google/gis';
 import { History, pageToShow, type Command } from '../history';
-import { addScore, deleteScore, duplicateScore, listScores, loadScore, markExported, renameScore, saveScore, type Entry } from '../library';
+import {
+  addPlaylist, addScore, deletePlaylist, deleteScore, duplicateScore, listPlaylists, listScores, loadScore, markExported, renameScore, saveScore, savePlaylist, type Entry,
+} from '../library';
+import { moveItem, withScore, type Playlist } from '../playlists';
 import { layout, ledgerLines, snapToStave } from '../layout';
 import { cleanLine, createScore, fileName, PEN_WIDTHS, serializeScore, type Arrangement, type LineOptions, type Score } from '../model';
 import { changeNote, findNoteAt, kindForTaps, noteStrokes } from '../notes';
@@ -35,7 +38,12 @@ export type Dialog =
   | { kind: 'new' }
   /** entry null: the open score. */
   | { kind: 'rename'; entry: Entry | null }
-  | { kind: 'row'; entry: Entry }
+  /** playlist: the row is in this playlist's view, so its menu can take it out. */
+  | { kind: 'row'; entry: Entry; playlist?: Playlist }
+  /** A new playlist (with the score that asked for it, if any), or a new name for one. */
+  | { kind: 'playlistName'; playlist: Playlist | null; scoreId?: string }
+  | { kind: 'playlistMenu'; playlist: Playlist }
+  | { kind: 'scorePlaylists'; entry: Entry }
   | { kind: 'pdf'; score: Score }
   | { kind: 'qr' }
   | { kind: 'removePage' }
@@ -52,13 +60,19 @@ const NOTICE_MS = 6000;
 /** A written letter is read after the pen rests this long, so a letter can have several strokes. */
 const LETTER_PAUSE_MS = 900;
 
-export type RowAction = 'open' | 'rename' | 'duplicate' | 'export' | 'pdf' | 'delete';
+export type RowAction = 'open' | 'rename' | 'duplicate' | 'playlists' | 'removeFromPlaylist' | 'export' | 'pdf' | 'delete';
+
+export type LibraryTab = 'scores' | 'playlists';
 
 /** What the screen shows. A new object after every change, so React can compare it. */
 export type AppView = {
   /** starting: the app reads the browser storage. */
   screen: 'starting' | 'library' | 'editor';
   entries: Entry[];
+  libraryTab: LibraryTab;
+  playlists: Playlist[];
+  /** The playlist shown on the Playlists tab, or null for the list of playlists. */
+  openPlaylist: string | null;
   scoreName: string | null;
   pageIndex: number;
   pageCount: number;
@@ -93,6 +107,9 @@ export class AppController {
   private penIndex = 1;
   private screen: AppView['screen'] = 'starting';
   private entries: Entry[] = [];
+  private libraryTab: LibraryTab = 'scores';
+  private playlists: Playlist[] = [];
+  private openPlaylistId: string | null = null;
   private dialog: Dialog | null = null;
   private zoomLabel = '100%';
   private notice: string | null = null;
@@ -159,6 +176,9 @@ export class AppController {
     this.view = {
       screen: this.screen,
       entries: this.entries,
+      libraryTab: this.libraryTab,
+      playlists: this.playlists,
+      openPlaylist: this.openPlaylistId,
       scoreName: s?.name ?? null,
       pageIndex: this.pageIndex,
       pageCount: s?.pages.length ?? 0,
@@ -683,11 +703,80 @@ export class AppController {
   private async refreshLibrary(): Promise<void> {
     try {
       this.entries = await listScores();
+      this.playlists = await listPlaylists();
     } catch {
       this.entries = [];
+      this.playlists = [];
       this.storageFailed();
     }
+    if (this.openPlaylistId && !this.playlists.some(p => p.id === this.openPlaylistId)) this.openPlaylistId = null;
     this.emit();
+  }
+
+  // ---------------------------------------------------------------- playlists
+
+  setLibraryTab(tab: LibraryTab): void {
+    this.libraryTab = tab;
+    this.emit();
+  }
+
+  /** Shows a playlist on the Playlists tab, or the list of playlists for null. */
+  showPlaylist(id: string | null): void {
+    this.libraryTab = 'playlists';
+    this.openPlaylistId = id;
+    this.emit();
+  }
+
+  /** Writes a changed playlist and shows it at once; the list is read again after the write. */
+  private async storePlaylist(list: Playlist): Promise<void> {
+    this.playlists = this.playlists.map(p => (p.id === list.id ? list : p));
+    this.emit();
+    try {
+      await savePlaylist(list);
+    } catch {
+      this.storageFailed();
+    }
+    await this.refreshLibrary();
+  }
+
+  /** Names a new playlist or renames one, from the name dialog. */
+  async namePlaylist(name: string): Promise<void> {
+    if (this.dialog?.kind !== 'playlistName') return;
+    const { playlist, scoreId } = this.dialog;
+    this.closeDialog();
+    if (playlist) {
+      if (name !== playlist.name) await this.storePlaylist({ ...playlist, name, updatedAt: Date.now() });
+      return;
+    }
+    try {
+      await addPlaylist(name, scoreId ? [scoreId] : []);
+    } catch {
+      this.storageFailed();
+    }
+    await this.refreshLibrary();
+  }
+
+  async deletePlaylist(list: Playlist): Promise<void> {
+    this.closeDialog();
+    if (!window.confirm(`Delete the playlist "${list.name}"? Its scores stay in your scores.`)) return;
+    await deletePlaylist(list.id);
+    if (this.openPlaylistId === list.id) this.openPlaylistId = null;
+    await this.refreshLibrary();
+  }
+
+  /** Puts the score in the playlist, at its end, or takes it out. */
+  async setInPlaylist(listId: string, scoreId: string, member: boolean): Promise<void> {
+    const list = this.playlists.find(p => p.id === listId);
+    if (list) await this.storePlaylist(withScore(list, scoreId, member));
+  }
+
+  /** Moves a score inside a playlist, from one place to another. */
+  async movePlaylistItem(listId: string, from: number, to: number): Promise<void> {
+    const list = this.playlists.find(p => p.id === listId);
+    if (!list || from === to) return;
+    // The places are those of the shown items; a deleted score is not shown.
+    const shown = list.scoreIds.filter(id => this.entries.some(e => e.id === id));
+    await this.storePlaylist({ ...list, scoreIds: moveItem(shown, from, to), updatedAt: Date.now() });
   }
 
   /** Closes the open score and shows the list of scores. */
@@ -735,11 +824,22 @@ export class AppController {
   async importFile(): Promise<void> {
     try {
       const picked = await pickScoreFile();
-      if (!picked?.length) return;
+      if (!picked?.scores.length) return;
       // The file is a copy outside the browser, so each score starts as exported.
-      // A playlist gives many scores: the others go to the list, the first opens.
-      for (const extra of picked.slice(1)) await markExported(await addScore(extra));
-      await this.addAndOpen(picked[0], true);
+      if (!picked.playlist) {
+        for (const extra of picked.scores.slice(1)) await markExported(await addScore(extra));
+        return await this.addAndOpen(picked.scores[0], true);
+      }
+      // A playlist's songs go to a new playlist in their order, and the playlist shows.
+      const ids: string[] = [];
+      for (const s of picked.scores) {
+        const id = await addScore(s);
+        await markExported(id);
+        ids.push(id);
+      }
+      const list = await addPlaylist(picked.playlist, ids);
+      await this.refreshLibrary();
+      this.showPlaylist(list.id);
     } catch (err) {
       window.alert(`Could not open this file. ${err instanceof Error ? err.message : ''}`);
     }
@@ -778,6 +878,11 @@ export class AppController {
     this.closeDialog();
     if (action === 'open') return this.openEntry(entry.id);
     if (action === 'rename') return this.showRename(entry);
+    if (action === 'playlists') return this.openDialog({ kind: 'scorePlaylists', entry });
+    if (action === 'removeFromPlaylist') {
+      if (this.openPlaylistId) await this.setInPlaylist(this.openPlaylistId, entry.id, false);
+      return;
+    }
     if (action === 'duplicate') {
       await duplicateScore(entry.id);
     } else if (action === 'delete') {

@@ -1,13 +1,18 @@
+import { useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import type { Entry } from '../library';
+import { matchesSearch, playlistItems, type Playlist } from '../playlists';
+import { clamp } from '../util';
 import { AccountButton } from './Account';
 import { useApp } from './context';
 import { rowDetails, rowNote, versionLabel } from './labels';
 import { Logo } from './Logo';
 
-/** The list of scores. It is the start screen and the file management screen. */
+/** The start screen: the scores, and the playlists of scores, on two tabs. */
 export function Library() {
   const [view, app] = useApp();
-  const { auth, sync, entries } = view;
+  const { auth, sync } = view;
   const cloud = auth.account !== null;
+  const open = view.libraryTab === 'playlists' ? view.playlists.find(p => p.id === view.openPlaylist) ?? null : null;
 
   return (
     <div id="library" className={view.screen === 'library' ? 'open' : undefined}>
@@ -29,44 +34,189 @@ export function Library() {
           <p className="notice warn">The Google access has ended. Tap your account to reconnect and sync.</p>
         ) : null}
 
-        <div className="libHead">
-          <h1>Scores</h1>
-          <button type="button" className="btn" onClick={() => void app.importFile()}>Import…</button>
-          <button type="button" className="btn primary" onClick={() => app.openDialog({ kind: 'new' })}>New score</button>
+        <div className="segmented libTabs" role="tablist" aria-label="Show">
+          {(['scores', 'playlists'] as const).map(tab => (
+            <button
+              key={tab}
+              type="button"
+              role="tab"
+              aria-selected={view.libraryTab === tab}
+              className={view.libraryTab === tab ? 'on' : undefined}
+              onClick={() => (tab === 'playlists' ? app.showPlaylist(null) : app.setLibraryTab(tab))}
+            >
+              {tab === 'scores' ? 'Scores' : 'Playlists'}
+            </button>
+          ))}
         </div>
 
-        {entries.length > 0 && (
-          <div id="libList">
-            {entries.map(entry => {
-              const note = rowNote(entry, cloud);
-              return (
-                <div className="row" key={entry.id}>
-                  <button type="button" className="rowMain" onClick={() => void app.openEntry(entry.id)}>
-                    <span className="rowName">{entry.name}</span>
-                    <span className="rowSub">{rowDetails(entry)}</span>
-                  </button>
-                  <span className={`rowState ${note.tone}`}>{note.text}</span>
-                  <button
-                    type="button"
-                    className="tb rowMore"
-                    aria-label={`More actions for ${entry.name}`}
-                    onClick={() => app.openDialog({ kind: 'row', entry })}
-                  >
-                    ⋯
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-        {view.screen === 'library' && entries.length === 0 && <p className="note">No scores yet. Start a new score, or import a score file.</p>}
+        {view.libraryTab === 'scores' ? <Scores cloud={cloud} /> : open ? <PlaylistView list={open} cloud={cloud} /> : <Playlists />}
+
         <p className="note">
           {cloud
-            ? 'Every change saves itself and syncs to your Google Drive.'
+            ? 'Every change saves itself and syncs to your Google Drive. Playlists stay on this device.'
             : 'Every change saves itself. Without Google sign-in the scores live in this browser on this device only, so export a score to keep a copy elsewhere.'}
         </p>
         <p className="version">Version {versionLabel(__VERSION__)}</p>
       </div>
     </div>
+  );
+}
+
+function ScoreRow({ entry, cloud, onMore, handle }: { entry: Entry; cloud: boolean; onMore(): void; handle?: ReactNode }) {
+  const [, app] = useApp();
+  const note = rowNote(entry, cloud);
+  return (
+    <>
+      {handle}
+      <button type="button" className="rowMain" onClick={() => void app.openEntry(entry.id)}>
+        <span className="rowName">{entry.name}</span>
+        <span className="rowSub">{rowDetails(entry)}</span>
+      </button>
+      <span className={`rowState ${note.tone}`}>{note.text}</span>
+      <button type="button" className="tb rowMore" aria-label={`More actions for ${entry.name}`} onClick={onMore}>
+        ⋯
+      </button>
+    </>
+  );
+}
+
+function Scores({ cloud }: { cloud: boolean }) {
+  const [view, app] = useApp();
+  const [search, setSearch] = useState('');
+  const shown = view.entries.filter(e => matchesSearch(e.name, search));
+  return (
+    <>
+      <div className="libHead">
+        <h1>Scores</h1>
+        <button type="button" className="btn" onClick={() => void app.importFile()}>Import…</button>
+        <button type="button" className="btn primary" onClick={() => app.openDialog({ kind: 'new' })}>New score</button>
+      </div>
+      {view.entries.length > 0 && (
+        <input
+          type="search"
+          className="libSearch"
+          placeholder="Search scores"
+          aria-label="Search scores"
+          enterKeyHint="search"
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+        />
+      )}
+      {shown.length > 0 && (
+        <div id="libList">
+          {shown.map(entry => (
+            <div className="row" key={entry.id}>
+              <ScoreRow entry={entry} cloud={cloud} onMore={() => app.openDialog({ kind: 'row', entry })} />
+            </div>
+          ))}
+        </div>
+      )}
+      {view.screen === 'library' && view.entries.length === 0 && <p className="note">No scores yet. Start a new score, or import a score file.</p>}
+      {view.entries.length > 0 && shown.length === 0 && <p className="note">No score name has “{search.trim()}” in it.</p>}
+    </>
+  );
+}
+
+function Playlists() {
+  const [view, app] = useApp();
+  return (
+    <>
+      <div className="libHead">
+        <h1>Playlists</h1>
+        <button type="button" className="btn primary" onClick={() => app.openDialog({ kind: 'playlistName', playlist: null })}>New playlist</button>
+      </div>
+      {view.playlists.length > 0 ? (
+        <div id="libList">
+          {view.playlists.map(list => {
+            const count = playlistItems(list, view.entries).length;
+            return (
+              <div className="row" key={list.id}>
+                <button type="button" className="rowMain" onClick={() => app.showPlaylist(list.id)}>
+                  <span className="rowName">{list.name}</span>
+                  <span className="rowSub">{count === 1 ? '1 score' : `${count} scores`}</span>
+                </button>
+                <button type="button" className="tb rowMore" aria-label={`More actions for ${list.name}`} onClick={() => app.openDialog({ kind: 'playlistMenu', playlist: list })}>
+                  ⋯
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="note">
+          No playlists yet. Make one here, or add a score to one from its ⋯ menu on the Scores tab. An iReal Pro file with several songs becomes a playlist when you import it.
+        </p>
+      )}
+    </>
+  );
+}
+
+/** A dragged row: where it started, how far the pen moved, and the height of a row. */
+type Drag = { from: number; y0: number; dy: number; h: number };
+
+function PlaylistView({ list, cloud }: { list: Playlist; cloud: boolean }) {
+  const [view, app] = useApp();
+  const items = playlistItems(list, view.entries);
+  const [drag, setDrag] = useState<Drag | null>(null);
+  const target = drag ? clamp(drag.from + Math.round(drag.dy / drag.h), 0, items.length - 1) : -1;
+
+  const down = (e: ReactPointerEvent<HTMLButtonElement>, from: number) => {
+    const row = e.currentTarget.closest('.row') as HTMLElement;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDrag({ from, y0: e.clientY, dy: 0, h: row.offsetHeight || 60 });
+  };
+  const move = (e: ReactPointerEvent) => setDrag(d => (d ? { ...d, dy: e.clientY - d.y0 } : d));
+  const up = () => {
+    if (drag && target !== drag.from) void app.movePlaylistItem(list.id, drag.from, target);
+    setDrag(null);
+  };
+  /** While a row is dragged, the rows between its old and new place make room for it. */
+  const offset = (k: number) => {
+    if (!drag) return 0;
+    if (k === drag.from) return drag.dy;
+    if (drag.from < k && k <= target) return -drag.h;
+    if (target <= k && k < drag.from) return drag.h;
+    return 0;
+  };
+
+  return (
+    <>
+      <div className="libHead">
+        <button type="button" className="btn link back" onClick={() => app.showPlaylist(null)}>‹ Playlists</button>
+        <h1>{list.name}</h1>
+        <button type="button" className="tb rowMore" aria-label={`More actions for ${list.name}`} onClick={() => app.openDialog({ kind: 'playlistMenu', playlist: list })}>
+          ⋯
+        </button>
+      </div>
+      {items.length > 0 ? (
+        <div id="libList" className={drag ? 'dragging' : undefined}>
+          {items.map((entry, k) => (
+            <div className={drag?.from === k ? 'row lifted' : 'row'} key={entry.id} style={{ transform: `translateY(${offset(k)}px)` }}>
+              <ScoreRow
+                entry={entry}
+                cloud={cloud}
+                onMore={() => app.openDialog({ kind: 'row', entry, playlist: list })}
+                handle={
+                  <button
+                    type="button"
+                    className="tb dragHandle"
+                    aria-label={`Move ${entry.name}`}
+                    title="Drag to move"
+                    onPointerDown={e => down(e, k)}
+                    onPointerMove={move}
+                    onPointerUp={up}
+                    onPointerCancel={() => setDrag(null)}
+                  >
+                    ≡
+                  </button>
+                }
+              />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="note">This playlist is empty. Add scores from their ⋯ menu on the Scores tab.</p>
+      )}
+    </>
   );
 }

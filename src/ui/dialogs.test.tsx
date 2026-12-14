@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ChordVariationsDialog, LineOptionsDialog, NewScoreDialog, TransposeDialog, RemovePageDialog, RenameDialog } from './dialogs';
+import { ChordVariationsDialog, LineOptionsDialog, NewScoreDialog, TransposeDialog, RemovePageDialog, RenameDialog, RowDialog, ScorePlaylistsDialog } from './dialogs';
 
 afterEach(cleanup);
 
@@ -187,5 +187,36 @@ describe('TransposeDialog', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Up' }));
     fireEvent.click(screen.getByRole('button', { name: 'Transpose' }));
     expect(onTranspose).toHaveBeenLastCalledWith({ steps: 4, semitones: 7 });
+  });
+});
+
+describe('playlist dialogs', () => {
+  const entry = { id: 's1', name: 'Blue Bossa', arrangement: 'single' as const, pages: 1, updatedAt: 1, exportedAt: null, sync: null };
+
+  it('ticks the playlists a score is in, and changes one at a tap', () => {
+    const onToggle = vi.fn();
+    const playlists = [
+      { id: 'a', name: 'Ballads', scoreIds: ['s2'], updatedAt: 1 },
+      { id: 'b', name: 'Gig', scoreIds: ['s1', 's2'], updatedAt: 1 },
+    ];
+    render(<ScorePlaylistsDialog name="Blue Bossa" playlists={playlists} scoreId="s1" onToggle={onToggle} onNew={() => {}} onClose={() => {}} />);
+    const boxes = screen.getAllByRole('checkbox') as HTMLInputElement[];
+    expect(boxes.map(b => b.checked)).toEqual([false, true]);
+    fireEvent.click(boxes[0]);
+    expect(onToggle).toHaveBeenCalledWith('a', true);
+    fireEvent.click(boxes[1]);
+    expect(onToggle).toHaveBeenCalledWith('b', false);
+  });
+
+  it('offers to take a score out of the playlist it is shown in', () => {
+    const onAction = vi.fn();
+    render(<RowDialog entry={entry} playlist="Gig" onAction={onAction} onCancel={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove from “Gig”' }));
+    expect(onAction).toHaveBeenCalledWith('removeFromPlaylist');
+    cleanup();
+    render(<RowDialog entry={entry} onAction={onAction} onCancel={() => {}} />);
+    expect(screen.queryByText(/Remove from/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Playlists…' }));
+    expect(onAction).toHaveBeenCalledWith('playlists');
   });
 });
