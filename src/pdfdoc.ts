@@ -20,6 +20,13 @@ export function pdfName(fileName: string): string {
   return fileName.replace(/\.pdf$/i, '').trim() || 'PDF';
 }
 
+/** The message after importing several PDFs: how many came in, and which files did not and why. */
+export function importReport(added: number, skipped: { name: string; reason: string }[]): string {
+  const head = added === 0 ? 'No PDF was imported.' : `Imported ${added} PDF${added === 1 ? '' : 's'}.`;
+  if (!skipped.length) return head;
+  return [head, `${skipped.length === 1 ? 'This file was' : 'These files were'} not imported:`, ...skipped.map(s => `• ${s.name}: ${s.reason}`)].join('\n');
+}
+
 export type Box = { x: number; y: number; w: number; h: number };
 
 /** Where a PDF page of this size (in any unit) goes on the A4 page: as large as fits, centered. */

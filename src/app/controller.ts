@@ -22,8 +22,8 @@ import { readLetter } from '../letters';
 import type { Stroke } from '../model';
 import type { Paper } from '../pdf';
 import { deliver, type DeliverEnv } from '../share';
-import { downloadBlob, pickFile, pickScoreFile } from '../storage/web';
-import { checkPdf, openPdf, pdfName, type PdfPages } from '../pdfdoc';
+import { downloadBlob, pickFiles, pickScoreFile } from '../storage/web';
+import { checkPdf, importReport, openPdf, pdfName, type PdfPages } from '../pdfdoc';
 import { ERASER_RADII, Stage } from '../ui/stage';
 import { watchForUpdates } from '../ui/update';
 import { clamp } from '../util';
@@ -737,10 +737,40 @@ export class AppController {
   }
 
   /** Imports a PDF as a new item on the PDFs tab and opens it. */
+  /** Imports the picked PDFs. One PDF opens; several go to the PDFs tab, with a report of any that were not imported. */
   async importPdf(): Promise<void> {
+    const files = await pickFiles('.pdf,application/pdf');
+    if (files.length === 1) return this.importOnePdf(files[0]);
+    if (!files.length) return;
+    let added = 0;
+    const skipped: { name: string; reason: string }[] = [];
+    for (const file of files) {
+      try {
+        const data = await file.arrayBuffer();
+        const problem = checkPdf(data);
+        if (problem) {
+          skipped.push({ name: file.name, reason: problem });
+          continue;
+        }
+        const pages = await openPdf(data);
+        const count = pages.count;
+        pages.destroy();
+        await addPdf(pdfName(file.name), data, count);
+        added++;
+      } catch (err) {
+        skipped.push({ name: file.name, reason: err instanceof Error && err.message ? err.message : 'The browser could not read it.' });
+      }
+    }
+    this.libraryTab = 'pdfs';
+    this.emit();
+    await this.refreshLibrary();
+    this.sync.request();
+    if (skipped.length) window.alert(importReport(added, skipped));
+    else this.showNotice(importReport(added, skipped));
+  }
+
+  private async importOnePdf(file: File): Promise<void> {
     try {
-      const file = await pickFile('.pdf,application/pdf');
-      if (!file) return;
       const data = await file.arrayBuffer();
       const problem = checkPdf(data);
       if (problem) return window.alert(problem);

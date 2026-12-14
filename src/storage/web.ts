@@ -23,20 +23,26 @@ export function downloadBlob(blob: Blob, name: string): void {
 export type Imported = { scores: Score[]; playlist: string | null; pdfData?: Uint8Array };
 
 /** Asks the user for a file of these types; null when the user cancels. */
-export function pickFile(accept: string): Promise<File | null> {
+export async function pickFile(accept: string): Promise<File | null> {
+  return (await pickFiles(accept, false))[0] ?? null;
+}
+
+/** Asks the user for files of these types, several when `multiple` is true; empty when the user cancels. */
+export function pickFiles(accept: string, multiple = true): Promise<File[]> {
   return new Promise(resolve => {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = accept;
+    input.multiple = multiple;
     input.style.display = 'none';
     input.addEventListener('change', () => {
-      const file = input.files?.[0] ?? null;
+      const files = [...(input.files ?? [])];
       input.remove();
-      resolve(file);
+      resolve(files);
     });
     input.addEventListener('cancel', () => {
       input.remove();
-      resolve(null);
+      resolve([]);
     });
     document.body.appendChild(input);   // iPad Safari ignores a click on an input that is not in the page
     input.click();
