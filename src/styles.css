@@ -113,7 +113,7 @@ input.invalid { border-color: #c0392b; }
 .stepper input::-webkit-outer-spin-button, .stepper input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .stepper button { flex: none; width: 46px; height: 46px; border: 1px solid #cfcdc7; border-radius: 5px; background: #fff; font-size: 22px; line-height: 1; cursor: pointer; }
 .actions { display: flex; gap: 10px; margin-top: 20px; }
-.btn { flex: 1; height: 46px; padding: 0 14px; border-radius: 5px; border: 1px solid #cfcdc7; background: #fff; cursor: pointer; font-size: 15px; font-weight: 600; }
+.btn { flex: 1; height: 46px; padding: 0 14px; border-radius: 5px; border: 1px solid #b3afa7; background: #fff; cursor: pointer; font-size: 15px; font-weight: 600; }
 .btn.primary { background: var(--cta); border-color: var(--cta); color: #fff; }
 .btn.primary:hover:not(:disabled) { background: var(--cta-hover); border-color: var(--cta-hover); }
 .btn.primary:disabled { opacity: .4; }
