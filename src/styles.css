@@ -161,7 +161,6 @@ input.invalid { border-color: #c0392b; }
   width: 100%; height: 42px; margin-bottom: 12px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px;
   background: var(--panel); font: inherit; font-size: 16px;
 }
-.libHead .back { flex: none; padding-left: 0; }
 .libHead .rowMore { flex: none; }
 .dragHandle { flex: none; margin-left: 6px; font-size: 22px; color: var(--muted); cursor: grab; touch-action: none; }
 #libList.dragging .row { transition: transform .15s ease; position: relative; }

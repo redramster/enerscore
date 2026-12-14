@@ -80,6 +80,20 @@ function ScoreRow({ entry, cloud, onMore, handle }: { entry: Entry; cloud: boole
   );
 }
 
+function SearchBox({ value, onChange }: { value: string; onChange(v: string): void }) {
+  return (
+    <input
+      type="search"
+      className="libSearch"
+      placeholder="Search scores"
+      aria-label="Search scores"
+      enterKeyHint="search"
+      value={value}
+      onChange={e => onChange(e.target.value)}
+    />
+  );
+}
+
 function Scores({ cloud }: { cloud: boolean }) {
   const [view, app] = useApp();
   const [search, setSearch] = useState('');
@@ -91,17 +105,7 @@ function Scores({ cloud }: { cloud: boolean }) {
         <button type="button" className="btn" onClick={() => void app.importFile()}>Import…</button>
         <button type="button" className="btn primary" onClick={() => app.openDialog({ kind: 'new' })}>New score</button>
       </div>
-      {view.entries.length > 0 && (
-        <input
-          type="search"
-          className="libSearch"
-          placeholder="Search scores"
-          aria-label="Search scores"
-          enterKeyHint="search"
-          value={search}
-          onChange={e => setSearch(e.target.value)}
-        />
-      )}
+      {view.entries.length > 0 && <SearchBox value={search} onChange={setSearch} />}
       {shown.length > 0 && (
         <div id="libList">
           {shown.map(entry => (
@@ -157,6 +161,8 @@ type Drag = { from: number; y0: number; dy: number; h: number };
 function PlaylistView({ list, cloud }: { list: Playlist; cloud: boolean }) {
   const [view, app] = useApp();
   const items = playlistItems(list, view.entries);
+  const [search, setSearch] = useState('');
+  const searching = search.trim() !== '';
   const [drag, setDrag] = useState<Drag | null>(null);
   const target = drag ? clamp(drag.from + Math.round(drag.dy / drag.h), 0, items.length - 1) : -1;
 
@@ -182,22 +188,23 @@ function PlaylistView({ list, cloud }: { list: Playlist; cloud: boolean }) {
   return (
     <>
       <div className="libHead">
-        <button type="button" className="btn link back" onClick={() => app.showPlaylist(null)}>‹ Playlists</button>
         <h1>{list.name}</h1>
         <button type="button" className="tb rowMore" aria-label={`More actions for ${list.name}`} onClick={() => app.openDialog({ kind: 'playlistMenu', playlist: list })}>
           ⋯
         </button>
       </div>
+      {items.length > 0 && <SearchBox value={search} onChange={setSearch} />}
       {items.length > 0 ? (
         <div id="libList" className={drag ? 'dragging' : undefined}>
-          {items.map((entry, k) => (
+          {items.map((entry, k) => (searching && !matchesSearch(entry.name, search) ? null : (
             <div className={drag?.from === k ? 'row lifted' : 'row'} key={entry.id} style={{ transform: `translateY(${offset(k)}px)` }}>
               <ScoreRow
                 entry={entry}
                 cloud={cloud}
                 onMore={() => app.openDialog({ kind: 'row', entry, playlist: list })}
                 handle={
-                  <button
+                  // While a search hides some scores, the order cannot be changed.
+                  !searching && <button
                     type="button"
                     className="tb dragHandle"
                     aria-label={`Move ${entry.name}`}
@@ -212,11 +219,12 @@ function PlaylistView({ list, cloud }: { list: Playlist; cloud: boolean }) {
                 }
               />
             </div>
-          ))}
+          )))}
         </div>
       ) : (
         <p className="note">This playlist is empty. Add scores with Add scores… in its ⋯ menu, or from a score's ⋯ menu on the Scores tab.</p>
       )}
+      {searching && !items.some(e => matchesSearch(e.name, search)) && <p className="note">No score in this playlist has “{search.trim()}” in its name.</p>}
     </>
   );
 }
