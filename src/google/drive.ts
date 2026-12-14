@@ -1,4 +1,4 @@
-import type { Remote, SyncDrive } from '../sync';
+import type { Remote, RemotePdf, SyncDrive } from '../sync';
 
 /** Google no longer accepts the access token. The user must reconnect. */
 export class AuthExpired extends Error {
@@ -56,6 +56,43 @@ export class Drive implements SyncDrive {
       pageToken = page.nextPageToken;
     } while (pageToken);
     return remotes;
+  }
+
+  async listPdfs(): Promise<RemotePdf[]> {
+    const pdfs: RemotePdf[] = [];
+    let pageToken: string | undefined;
+    do {
+      const params = new URLSearchParams({
+        q: "appProperties has { key='app' and value='enerscore-pdf' } and trashed=false",
+        fields: 'nextPageToken, files(id, createdTime, appProperties)',
+        pageSize: '1000',
+      });
+      if (pageToken) params.set('pageToken', pageToken);
+      const page = await (await this.call(`${API}?${params}`)).json();
+      for (const f of page.files ?? []) {
+        const file = f.appProperties?.file;
+        if (typeof file === 'string') pdfs.push({ driveId: f.id, file, createdAt: Date.parse(f.createdTime) || 0 });
+      }
+      pageToken = page.nextPageToken;
+    } while (pageToken);
+    return pdfs;
+  }
+
+  /** A PDF goes up whole in one request; imported PDFs are at most 5 MB, the limit of this kind of upload. */
+  async uploadPdf(file: string, name: string, data: ArrayBuffer): Promise<void> {
+    const parents = [await this.folderId()];
+    const boundary = `enerscore-${crypto.randomUUID()}`;
+    const metadata = { name, parents, mimeType: 'application/pdf', appProperties: { app: 'enerscore-pdf', file } };
+    const body = new Blob([
+      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: application/pdf\r\n\r\n`,
+      data,
+      `\r\n--${boundary}--`,
+    ]);
+    await this.call(`${UPLOAD}?uploadType=multipart&fields=id`, { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body });
+  }
+
+  async downloadPdf(driveId: string): Promise<ArrayBuffer> {
+    return (await this.call(`${API}/${driveId}?alt=media`)).arrayBuffer();
   }
 
   async download(fileId: string): Promise<string> {

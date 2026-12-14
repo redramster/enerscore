@@ -61,7 +61,7 @@ export function Library() {
 
         <p className="note">
           {cloud
-            ? 'Every change saves itself and syncs to your Google Drive. Playlists and PDFs stay on this device.'
+            ? 'Every change saves itself and syncs to your Google Drive. Playlists stay on this device.'
             : 'Every change saves itself. Without Google sign-in the scores live in this browser on this device only, so export a score to keep a copy elsewhere.'}
         </p>
         <p className="version">Version {versionLabel(__VERSION__)}</p>

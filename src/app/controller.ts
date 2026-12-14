@@ -169,6 +169,8 @@ export class AppController {
     this.auth = createAuth(() => this.authChanged());
     this.sync = new SyncRunner(this.auth, () => this.currentId, scores => {
       if (scores && this.screen === 'library') void this.refreshLibrary();
+      // The PDF of the open score may have just arrived from Drive.
+      if (scores && this.score?.pdf && !this.pdfPages) void this.loadPdf(this.score.pdf.file);
       this.emit();
     });
     this.emit();
@@ -645,7 +647,11 @@ export class AppController {
     this.closePdf();
     try {
       const data = await loadFile(file);
-      if (!data) throw new Error('The PDF of this score is missing from this browser.');
+      if (!data) {
+        // A score from another device comes before its PDF; the PDF follows with the sync.
+        this.showNotice(this.sync.view().connected ? 'The PDF is on its way from Google Drive.' : 'The PDF of this score is not on this device. Sign in with Google to get it from Drive.');
+        return;
+      }
       const pages = await openPdf(data);
       if (this.score?.pdf?.file !== file) return pages.destroy();   // another score opened meanwhile
       this.pdfPages = { file, pages };

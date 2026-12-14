@@ -55,6 +55,27 @@ describe('Drive', () => {
     expect(calls).toHaveLength(4);   // the folder is known now
   });
 
+  it('lists the PDFs of the app by their PDF id', async () => {
+    const { drive, calls } = setup([
+      { json: { files: [{ id: 'd1', createdTime: '2026-12-14T10:00:00.000Z', appProperties: { app: 'enerscore-pdf', file: 'pdf1' } }, { id: 'd2', appProperties: {} }] } },
+    ]);
+    expect(await drive.listPdfs()).toEqual([{ driveId: 'd1', file: 'pdf1', createdAt: Date.parse('2026-12-14T10:00:00.000Z') }]);
+    expect(new URL(calls[0].url).searchParams.get('q')).toContain("appProperties has { key='app' and value='enerscore-pdf' }");
+  });
+
+  it('uploads a PDF with its bytes and its PDF id, and downloads its bytes', async () => {
+    const { drive, calls } = setup([{ json: { files: [{ id: 'folder1' }] } }, { json: { id: 'd1' } }, { text: '%PDF-x' }]);
+    await drive.uploadPdf('pdf1', 'Song.pdf', new Uint8Array([37, 80, 68, 70, 45, 120]).buffer);
+    const body = await (calls[1].body as unknown as Blob).text();
+    expect(calls[1].url).toContain('/upload/drive/v3/files?uploadType=multipart');
+    expect(body).toContain('"appProperties":{"app":"enerscore-pdf","file":"pdf1"}');
+    expect(body).toContain('"parents":["folder1"]');
+    expect(body).toContain('Content-Type: application/pdf\r\n\r\n%PDF-x\r\n');
+    const back = await drive.downloadPdf('d1');
+    expect(new TextDecoder().decode(back)).toBe('%PDF-x');
+    expect(calls[2].url).toContain('/drive/v3/files/d1?alt=media');
+  });
+
   it('uses the folder that exists', async () => {
     const { drive, calls } = setup([{ json: { files: [{ id: 'old' }] } }, { json: { id: 'f1', md5Checksum: 'm1' } }]);
     await drive.create('a', 'A.score.json', '{}');

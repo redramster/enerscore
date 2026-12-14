@@ -226,6 +226,16 @@ export async function addScoreWithPdf(score: Score, data: ArrayBuffer, idb: IDBF
   return addScore({ ...score, pdf: { ...score.pdf, file } }, idb, now);
 }
 
+/** Stores the bytes of a PDF under its id, as they came from Drive. */
+export async function putFile(file: string, data: ArrayBuffer, idb: IDBFactory = indexedDB): Promise<void> {
+  await withStore(idb, 'readwrite', s => s.put({ id: file, data }), FILES);
+}
+
+/** Whether the bytes of a PDF are on this device, without reading them. */
+export async function hasFile(file: string, idb: IDBFactory = indexedDB): Promise<boolean> {
+  return (await withStore<number>(idb, 'readonly', s => s.count(file), FILES)) > 0;
+}
+
 /** The bytes of a stored PDF, or null when it is gone. */
 export async function loadFile(file: string, idb: IDBFactory = indexedDB): Promise<ArrayBuffer | null> {
   const record = await withStore<{ id: string; data: ArrayBuffer } | undefined>(idb, 'readonly', s => s.get(file), FILES);

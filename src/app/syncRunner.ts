@@ -1,6 +1,6 @@
 import type { GoogleAuth } from '../google/auth';
 import { AuthExpired, Drive } from '../google/drive';
-import { addScore, clearSync, deleteScore, forgetDeleted, listDeleted, listScores, loadRecord, putRemote, setSync } from '../library';
+import { addScore, clearSync, deleteScore, forgetDeleted, hasFile, listDeleted, listScores, loadFile, loadRecord, putFile, putRemote, setSync } from '../library';
 import { parseScore } from '../model';
 import { Syncer, type SyncResult } from '../sync';
 
@@ -35,8 +35,7 @@ export class SyncRunner {
   ) {
     this.syncer = new Syncer(
       {
-        // Imported PDFs stay on this device until their own sync exists.
-        list: async () => (await listScores()).filter(e => e.file === null),
+        list: () => listScores(),
         listDeleted: () => listDeleted(),
         loadRecord: id => loadRecord(id),
         setSync: (id, sync) => setSync(id, sync),
@@ -44,6 +43,10 @@ export class SyncRunner {
         addCopy: async (name, text) => void (await addScore({ ...parseScore(text), name })),
         removeLocal: id => deleteScore(id, undefined, { remember: false }),
         forgetDeleted: id => forgetDeleted(id),
+        pdfs: async () =>
+          Promise.all((await listScores()).filter(e => e.file).map(async e => ({ file: e.file!, name: e.name, present: await hasFile(e.file!) }))),
+        loadPdf: file => loadFile(file),
+        putPdf: (file, data) => putFile(file, data),
       },
       new Drive(() => auth.token()),
       openId,

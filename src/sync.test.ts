@@ -67,7 +67,11 @@ function world() {
   const files = new Map<string, { scoreId: string; name: string; text: string; rev: string; modifiedAt: number }>();
   const records = new Map<string, { name: string; text: string; updatedAt: number; sync: SyncInfo | null }>();
   const deleted = new Map<string, string>();
+  /** PDFs that the scores here use: file id -> its score's name and its bytes, or null when not on this device. */
+  const localPdfs = new Map<string, { name: string; data: ArrayBuffer | null }>();
+  const drivePdfs = new Map<string, { file: string; name: string; data: ArrayBuffer; createdAt: number }>();
   let counter = 0;
+  let now = 10 * 3600_000;
   let busy: string | null = null;
   const drive: SyncDrive = {
     list: async () => [...files].map(([fileId, f]) => ({ fileId, scoreId: f.scoreId, rev: f.rev, modifiedAt: f.modifiedAt })),
@@ -83,7 +87,10 @@ function world() {
       Object.assign(file, { name, text, rev: `rev${++counter}` });
       return { fileId, rev: file.rev };
     },
-    trash: async fileId => void files.delete(fileId),
+    trash: async fileId => void (files.delete(fileId) || drivePdfs.delete(fileId)),
+    listPdfs: async () => [...drivePdfs].map(([driveId, p]) => ({ driveId, file: p.file, createdAt: p.createdAt })),
+    uploadPdf: async (file, name, data) => void drivePdfs.set(`p${++counter}`, { file, name, data, createdAt: now }),
+    downloadPdf: async driveId => drivePdfs.get(driveId)!.data,
   };
   const store: SyncStore = {
     list: async () => [...records].map(([id, r]) => ({ id, updatedAt: r.updatedAt, sync: r.sync })),
@@ -94,9 +101,17 @@ function world() {
     addCopy: async (name, text) => void records.set(`copy${++counter}`, { name, text, updatedAt: 7000, sync: null }),
     removeLocal: async id => void records.delete(id),
     forgetDeleted: async id => void deleted.delete(id),
+    pdfs: async () => [...localPdfs].map(([file, p]) => ({ file, name: p.name, present: p.data !== null })),
+    loadPdf: async file => localPdfs.get(file)?.data ?? null,
+    putPdf: async (file, data) => void (localPdfs.get(file)!.data = data),
   };
   const text = (name: string) => JSON.stringify({ name });
-  return { files, records, deleted, drive, store, text, syncer: new Syncer(store, drive, () => busy), setBusy: (id: string | null) => (busy = id) };
+  return {
+    files, records, deleted, localPdfs, drivePdfs, drive, store, text,
+    syncer: new Syncer(store, drive, () => busy, () => false, () => now),
+    setBusy: (id: string | null) => (busy = id),
+    later: (ms: number) => (now += ms),
+  };
 }
 
 describe('Syncer', () => {
@@ -192,3 +207,47 @@ describe('Syncer', () => {
     expect(w.files.size).toBe(1);
   });
 });
+
+describe('Syncer and PDFs', () => {
+  const bytes = (n: number) => new Uint8Array([37, 80, 68, 70, n]).buffer;
+
+  it('uploads a PDF once, under the id of the PDF, even when two scores use it', async () => {
+    const w = world();
+    w.localPdfs.set('pdf1', { name: 'Song', data: bytes(1) });
+    expect((await w.syncer.run()).uploaded).toBe(1);
+    expect([...w.drivePdfs.values()]).toEqual([{ file: 'pdf1', name: 'Song.pdf', data: bytes(1), createdAt: expect.any(Number) }]);
+    expect((await w.syncer.run()).uploaded).toBe(0);
+  });
+
+  it('downloads the PDF of a score that came from another device', async () => {
+    const w = world();
+    w.drivePdfs.set('d1', { file: 'pdf1', name: 'Song.pdf', data: bytes(2), createdAt: 0 });
+    w.localPdfs.set('pdf1', { name: 'Song', data: null });
+    expect((await w.syncer.run()).downloaded).toBe(1);
+    expect(w.localPdfs.get('pdf1')!.data).toEqual(bytes(2));
+    expect((await w.syncer.run()).downloaded).toBe(0);
+  });
+
+  it('trashes a PDF that no score uses, but only after an hour', async () => {
+    const w = world();
+    w.localPdfs.set('kept', { name: 'Kept', data: bytes(1) });
+    await w.syncer.run();
+    w.drivePdfs.set('dOld', { file: 'gone', name: 'Gone.pdf', data: bytes(3), createdAt: 0 });
+    w.drivePdfs.set('dNew', { file: 'new', name: 'New.pdf', data: bytes(4), createdAt: 10 * 3600_000 - 60_000 });
+    await w.syncer.run();
+    expect([...w.drivePdfs.values()].map(p => p.file).sort()).toEqual(['kept', 'new']);
+    w.later(3600_000);
+    await w.syncer.run();
+    expect([...w.drivePdfs.values()].map(p => p.file)).toEqual(['kept']);
+  });
+
+  it('trashes nothing after a run with an error or a score that waits', async () => {
+    const w = world();
+    w.drivePdfs.set('dOld', { file: 'gone', name: 'Gone.pdf', data: bytes(3), createdAt: 0 });
+    w.files.set('fx', { scoreId: 'open', name: 'O', text: w.text('O'), rev: 'r1', modifiedAt: 5000 });
+    w.setBusy('open');
+    expect((await w.syncer.run()).waiting).toBe(1);
+    expect(w.drivePdfs.size).toBe(1);
+  });
+});
+

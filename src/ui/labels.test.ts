@@ -47,9 +47,9 @@ describe('small labels', () => {
 });
 
 describe('PDF rows', () => {
-  it('say PDF and that the PDF stays on this device', () => {
+  it('say PDF, and sync like scores', () => {
     const pdf = entry({ file: 'f', pages: 3 });
-    expect(rowNote(pdf, true)).toEqual({ text: 'On this device', tone: 'current' });
+    expect(rowNote(pdf, true)).toEqual({ text: 'Not synced yet', tone: 'stale' });
     expect(rowDetails(pdf)).toMatch(/^PDF · 3 pages · /);
   });
 });

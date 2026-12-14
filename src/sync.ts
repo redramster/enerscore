@@ -47,8 +47,16 @@ export function plan(locals: LocalState[], remotes: Remote[], deleted: Deleted[]
   return actions;
 }
 
+/** A PDF in Drive: its Drive file, the id of the PDF in the app (the same on every device), and when it went up. */
+export type RemotePdf = { driveId: string; file: string; createdAt: number };
+/** A PDF that a score on this device uses, and whether its bytes are on this device. */
+export type LocalPdf = { file: string; name: string; present: boolean };
+
 export type SyncDrive = {
   list(): Promise<Remote[]>;
+  listPdfs(): Promise<RemotePdf[]>;
+  uploadPdf(file: string, name: string, data: ArrayBuffer): Promise<void>;
+  downloadPdf(driveId: string): Promise<ArrayBuffer>;
   download(fileId: string): Promise<string>;
   create(scoreId: string, name: string, text: string): Promise<{ fileId: string; rev: string }>;
   update(fileId: string, name: string, text: string): Promise<{ fileId: string; rev: string }>;
@@ -65,7 +73,16 @@ export type SyncStore = {
   addCopy(name: string, text: string): Promise<void>;
   removeLocal(id: string): Promise<void>;
   forgetDeleted(id: string): Promise<void>;
+  pdfs(): Promise<LocalPdf[]>;
+  loadPdf(file: string): Promise<ArrayBuffer | null>;
+  putPdf(file: string, data: ArrayBuffer): Promise<void>;
 };
+
+/**
+ * A PDF in Drive that no score here uses is trashed only after this long: it may belong
+ * to a score that another device is uploading at the same time.
+ */
+const PDF_GRACE_MS = 60 * 60 * 1000;
 
 export type SyncResult = {
   uploaded: number;
@@ -89,6 +106,7 @@ export class Syncer {
     /** The id of the score in the editor. Sync must not replace or delete it under the user. */
     private readonly openId: () => string | null,
     private readonly fatal: Fatal = () => false,
+    private readonly now: () => number = () => Date.now(),
   ) {}
 
   /** Runs one sync. A call during a run gets the result of that run. */
@@ -113,7 +131,50 @@ export class Syncer {
         result.errors.push(err instanceof Error ? err.message : String(err));
       }
     }
+    await this.syncPdfs(result);
     return result;
+  }
+
+  /**
+   * The PDFs of the scores travel as their own Drive files. A PDF never changes, so it
+   * goes up once and comes down once. It goes after the scores, so a score that just
+   * arrived gets its PDF in the same run.
+   */
+  private async syncPdfs(result: SyncResult): Promise<void> {
+    const [used, inDrive] = await Promise.all([this.store.pdfs(), this.drive.listPdfs()]);
+    const byFile = new Map(inDrive.map(p => [p.file, p]));
+    const seen = new Set<string>();
+    for (const pdf of used) {
+      if (seen.has(pdf.file)) continue;   // duplicates share their PDF
+      seen.add(pdf.file);
+      const remote = byFile.get(pdf.file);
+      try {
+        if (pdf.present && !remote) {
+          const data = await this.store.loadPdf(pdf.file);
+          if (!data) continue;
+          await this.drive.uploadPdf(pdf.file, `${pdf.name}.pdf`, data);
+          result.uploaded++;
+        } else if (!pdf.present && remote) {
+          await this.store.putPdf(pdf.file, await this.drive.downloadPdf(remote.driveId));
+          result.downloaded++;
+        }
+      } catch (err) {
+        if (this.fatal(err)) throw err;
+        result.errors.push(err instanceof Error ? err.message : String(err));
+      }
+    }
+    // After a full run the scores here are the scores in Drive, so a PDF that none of
+    // them uses belongs to deleted scores.
+    if (result.errors.length || result.waiting) return;
+    for (const pdf of inDrive) {
+      if (seen.has(pdf.file) || this.now() - pdf.createdAt < PDF_GRACE_MS) continue;
+      try {
+        await this.drive.trash(pdf.driveId);
+      } catch (err) {
+        if (this.fatal(err)) throw err;
+        result.errors.push(err instanceof Error ? err.message : String(err));
+      }
+    }
   }
 
   private async apply(action: Action, result: SyncResult): Promise<void> {

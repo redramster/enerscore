@@ -1,7 +1,7 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
 import {
-  addScore, deleteScore, duplicateScore, exportState, forgetDeleted, listDeleted, listScores, loadRecord, loadScore, clearSync, markExported, putRemote, renameScore, saveScore, setSync, addPlaylist, deletePlaylist, listPlaylists, savePlaylist, addPdf, loadFile, addScoreWithPdf,
+  addScore, deleteScore, duplicateScore, exportState, forgetDeleted, listDeleted, listScores, loadRecord, loadScore, clearSync, markExported, putRemote, renameScore, saveScore, setSync, addPlaylist, deletePlaylist, listPlaylists, savePlaylist, addPdf, loadFile, addScoreWithPdf, hasFile, putFile,
 } from './library';
 import { createPdfScore, createScore, serializeScore } from './model';
 
@@ -240,6 +240,14 @@ describe('imported PDFs', () => {
     const back = (await loadScore(id, idb))!;
     expect(back.pages[0].strokes).toHaveLength(1);
     expect(back.pages[0].staves).toHaveLength(1);
+  });
+
+  it('stores the bytes of a PDF from Drive and tells whether they are here', async () => {
+    const idb = new IDBFactory();
+    expect(await hasFile('pdf1', idb)).toBe(false);
+    await putFile('pdf1', bytes(), idb);
+    expect(await hasFile('pdf1', idb)).toBe(true);
+    expect(new Uint8Array((await loadFile('pdf1', idb))!)).toEqual(new Uint8Array(bytes()));
   });
 
   it('stores the file and a score with a page for each PDF page', async () => {
