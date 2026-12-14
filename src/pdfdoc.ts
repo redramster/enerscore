@@ -55,7 +55,9 @@ export async function openPdf(data: ArrayBuffer): Promise<PdfPages> {
   const lib = await pdfjs();
   try {
     // pdf.js moves the bytes to its worker, so it gets a copy and the caller keeps the original.
-    const doc = await lib.getDocument({ data: new Uint8Array(data.slice(0)) }).promise;
+    // wasmUrl: where pdf.js finds its image decoders (see pdfjsWasm in vite.config.ts).
+    const wasmUrl = new URL(`${import.meta.env.BASE_URL}pdfjs-wasm/`, location.href).href;
+    const doc = await lib.getDocument({ data: new Uint8Array(data.slice(0)), wasmUrl }).promise;
     return new PdfPages(doc);
   } catch {
     throw new Error('This PDF cannot be read. It may be damaged or protected by a password.');

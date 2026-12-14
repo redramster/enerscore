@@ -52,6 +52,34 @@ function offline(): Plugin {
   };
 }
 
+/**
+ * pdf.js decodes some images with WebAssembly files that it loads from a folder: jbig2.wasm
+ * for scans compressed as JBIG2 or CCITT fax, openjpeg.wasm for JPEG 2000 images, and
+ * qcms_bg.wasm for colour profiles. Without them such a page draws blank. This serves the
+ * files from the installed pdfjs-dist during development and puts them in the build, so
+ * they always match the pdf.js version.
+ */
+const PDFJS_WASM = ['jbig2.wasm', 'openjpeg.wasm', 'qcms_bg.wasm'];
+const PDFJS_WASM_DIR = 'pdfjs-wasm';
+
+function pdfjsWasm(): Plugin {
+  const source = (name: string) => path.join('node_modules', 'pdfjs-dist', 'wasm', name);
+  return {
+    name: 'enerscore-pdfjs-wasm',
+    configureServer(server) {
+      server.middlewares.use(`/${PDFJS_WASM_DIR}/`, (req, res, next) => {
+        const name = (req.url ?? '').replace(/^\//, '').split('?')[0];
+        if (!PDFJS_WASM.includes(name)) return next();
+        res.setHeader('Content-Type', 'application/wasm');
+        res.end(fs.readFileSync(source(name)));
+      });
+    },
+    generateBundle() {
+      for (const name of PDFJS_WASM) this.emitFile({ type: 'asset', fileName: `${PDFJS_WASM_DIR}/${name}`, source: fs.readFileSync(source(name)) });
+    },
+  };
+}
+
 /** The date and short id of the last commit, for the version label on the list of scores. */
 function version(): string {
   try {
@@ -67,7 +95,8 @@ export default defineConfig(({ command }) => {
     // GitHub Pages serves the site under /enerscore/.
     base: command === 'build' ? '/enerscore/' : '/',
     server: { host: true, port: PORT, strictPort: true },
-    plugins: [react(), offline()],
+    // pdfjsWasm comes before offline, so the offline list has its files.
+    plugins: [react(), pdfjsWasm(), offline()],
     define: {
       // The address an iPad on the same Wi-Fi can reach during development. On the
       // computer itself the page address is localhost, which the iPad cannot open.
