@@ -48,6 +48,11 @@ function Shell() {
           </div>
         </div>
         {!view.fullScreen && <Tools />}
+        {view.notice && (
+          <div className="notice" role="status">
+            {view.notice}
+          </div>
+        )}
         {view.fullScreen && (
           <>
             <button type="button" className="exitFull" title="Leave full screen" aria-label="Leave full screen" onClick={() => app.exitFullScreen()}>
@@ -96,7 +101,7 @@ function Dialogs() {
     case 'lineOptions':
       return <LineOptionsDialog line={dialog.line} options={dialog.options} defaultBars={dialog.defaultBars} onSave={o => app.saveLineOptions(o)} onCancel={close} />;
     case 'transpose':
-      return <TransposeDialog currentKey={dialog.key} onTranspose={iv => app.transpose(iv)} onCancel={close} />;
+      return <TransposeDialog currentKey={dialog.key} handDrawn={dialog.handDrawn} onTranspose={iv => app.transpose(iv)} onCancel={close} />;
     case 'removePage':
       return <RemovePageDialog page={view.pageIndex + 1} onRemove={() => app.removePage()} onCancel={close} />;
     default:

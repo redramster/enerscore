@@ -145,9 +145,17 @@ describe('ChordVariationsDialog bass note', () => {
 });
 
 describe('TransposeDialog', () => {
+  it('says how many hand-drawn strokes stay, and nothing when there are none', () => {
+    render(<TransposeDialog currentKey={0} handDrawn={12} onTranspose={() => {}} onCancel={() => {}} />);
+    expect(screen.getByText(/12 hand-drawn strokes will not move/)).toBeTruthy();
+    cleanup();
+    render(<TransposeDialog currentKey={0} handDrawn={0} onTranspose={() => {}} onCancel={() => {}} />);
+    expect(screen.queryByText(/hand-drawn/)).toBeNull();
+  });
+
   it('transposes up or down by an interval, and shows the key it leads to', () => {
     const onTranspose = vi.fn();
-    render(<TransposeDialog currentKey={-1} onTranspose={onTranspose} onCancel={() => {}} />);
+    render(<TransposeDialog handDrawn={0} currentKey={-1} onTranspose={onTranspose} onCancel={() => {}} />);
     expect(screen.getByText(/Up 2 semitones: F major → G major/)).toBeTruthy();   // up 2 semitones by default
     expect(screen.getAllByRole('radio').filter(r => r.closest('[aria-label="Semitones"]')).map(r => r.textContent)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12']);
     fireEvent.click(screen.getByRole('radio', { name: 'Down' }));
@@ -159,7 +167,7 @@ describe('TransposeDialog', () => {
 
   it('sets the interval for a transposing instrument', () => {
     const onTranspose = vi.fn();
-    render(<TransposeDialog currentKey={0} onTranspose={onTranspose} onCancel={() => {}} />);
+    render(<TransposeDialog handDrawn={0} currentKey={0} onTranspose={onTranspose} onCancel={() => {}} />);
     fireEvent.click(screen.getByRole('radio', { name: 'Down' }));
     fireEvent.click(screen.getByRole('button', { name: 'For E♭ instrument' }));
     expect(screen.getByText(/Up 9 semitones: C major → A major/)).toBeTruthy();
@@ -170,7 +178,7 @@ describe('TransposeDialog', () => {
 
   it('goes to a chosen key, the shorter way or the way chosen', () => {
     const onTranspose = vi.fn();
-    render(<TransposeDialog currentKey={0} onTranspose={onTranspose} onCancel={() => {}} />);
+    render(<TransposeDialog handDrawn={0} currentKey={0} onTranspose={onTranspose} onCancel={() => {}} />);
     fireEvent.click(screen.getByRole('radio', { name: 'To key' }));
     expect(screen.getByRole('button', { name: 'Transpose' }).hasAttribute('disabled')).toBe(true);   // C to C
     fireEvent.click(screen.getByRole('radio', { name: 'G' }));

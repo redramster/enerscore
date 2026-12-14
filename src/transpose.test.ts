@@ -3,7 +3,7 @@ import { chordName, chordStrokes, placedChords, type Chord } from './chords';
 import { layout } from './layout';
 import { createScore, type Score, type Stroke } from './model';
 import { INTERVALS, type Interval } from './pitch';
-import { scoreKey, transposeScore } from './transpose';
+import { handDrawnStrokes, scoreKey, transposeReport, transposeScore } from './transpose';
 import { readNotes } from './reading';
 import { note, yAt } from './testNotes';
 import { noteStrokes, findHead } from './notes';
@@ -306,5 +306,49 @@ describe('transposing when the key gets wider', () => {
     const c = placedChords(up.pages[0].strokes)[0];
     expect(chordName(c)).toBe('D');
     expect(c.x).toBeGreaterThan(after.bars[1].x0);
+  });
+});
+
+describe('transpose report and chord names', () => {
+  it('counts the hand-drawn strokes that stay where they are', () => {
+    const s = createScore('Tune');
+    const sys = layout(s, 0).systems[0];
+    const t = sys.staves[0].top;
+    const x = sys.bars[0].x0 + 6;
+    const strokes: Stroke[] = [ink, ...note(s, x, yAt(t, 2))];
+    const h = findHead(strokes[1])!;
+    s.pages[0].strokes = [...strokes, stemFor({ width: 0.6, points: [h.x + 1.2, h.y - 0.5, h.x + 1.2, h.y - 6] }, strokes)!, { width: 0.6, points: [x + 20, t + 2, x + 22, t + 5] }];
+    expect(handDrawnStrokes(s)).toBe(2);   // the ink and the scribble; the note and its stem move
+    expect(transposeReport(s, iv('M2')).handDrawn).toBe(2);
+  });
+
+  it('lifts the chord names of a line when the music under them rises into them', () => {
+    const s = createScore('Tune');
+    const [sys, sys2] = layout(s, 0).systems;
+    const t = sys.staves[0].top;
+    const [b1, b2] = sys.bars;
+    s.pages[0].strokes = [
+      ...chordStrokes({ root: 'C', suffix: '' }, b1.x0 + 3, t - 3),
+      ...chordStrokes({ root: 'G', suffix: '7' }, b2.x0 + 3, t - 3),
+      ...note(s, b1.x0 + 5, yAt(t, 9)),   // G5, just above the stave
+      ...chordStrokes({ root: 'F', suffix: '' }, b1.x0 + 3, sys2.staves[0].top - 3),
+    ];
+    const up = transposeScore(s, iv('P5'));   // G5 → D6, above the second ledger line: into the chord name
+    const [c, g, f] = placedChords(up.pages[0].strokes);
+    const [head] = up.pages[0].strokes.map(findHead).filter(h => h !== null);
+    const lowest = Math.max(...chordStrokes(c, c.x, c.y).flatMap(st => st.points.filter((_, i) => i % 2 === 1)));
+    expect(lowest).toBeLessThan(head!.y - 2 * S);   // clear of the note's top, with room
+    expect(g.y).toBeCloseTo(c.y, 1);   // the names on a line stay at one height
+    expect(f.y).toBeCloseTo(sys2.staves[0].top - 3, 1);   // another line keeps its place
+    expect(names(up)).toEqual(['G', 'D7', 'C']);
+  });
+
+  it('leaves chord names where they are when nothing comes near', () => {
+    const s = createScore('Tune');
+    const sys = layout(s, 0).systems[0];
+    const t = sys.staves[0].top;
+    s.pages[0].strokes = [...chordStrokes({ root: 'C', suffix: '' }, sys.bars[0].x0 + 3, t - 3), ...note(s, sys.bars[0].x0 + 5, yAt(t, 2))];
+    const [c] = placedChords(transposeScore(s, iv('M2')).pages[0].strokes);
+    expect(c.y).toBe(t - 3);
   });
 });

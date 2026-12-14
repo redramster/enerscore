@@ -5,7 +5,7 @@
  * sharps or flats.
  */
 import { arcBetween, arcHeads, placedArcs } from './arcs';
-import { chordStrokes, placedChords, type Accidental, type Chord, type Root } from './chords';
+import { chordStrokes, placedChords, type Accidental, type Chord, type PlacedChord, type Root } from './chords';
 import { layout, ledgerLines, STAVE_SPACE as S, type SystemLayout } from './layout';
 import { cleanLine, type LineOptions, type Page, type Score, type Stroke } from './model';
 import { findHead } from './notes';
@@ -58,6 +58,27 @@ const shiftBy = (s: Stroke, dx: number, dy: number): Stroke => (dx || dy ? { wid
 const sameStroke = (a: Stroke, b: Stroke) => a.width === b.width && a.points.length === b.points.length && a.points.every((v, i) => Math.abs(v - b.points[i]) < 1e-6);
 /** The score file keeps points to 0.01 mm; placed shapes are found by their exact form, so they stay on that grid. */
 const grid = (v: number) => Math.round(v * 100) / 100;
+/** A chord name goes up when the music under it comes this near, and then this far clear of it. */
+const CHORD_NEAR = 0.5 * S;
+const CHORD_CLEAR = 1.5 * S;
+/** Music this far to either side of a chord name counts as under it. */
+const CHORD_SIDE = 0.5;
+
+/** The box that a group of strokes covers, with the pen width. */
+function boxOf(strokes: Stroke | Stroke[]): { left: number; right: number; top: number; bottom: number } {
+  const box = { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity };
+  for (const s of Array.isArray(strokes) ? strokes : [strokes]) {
+    const r = s.width / 2;
+    for (let i = 0; i + 1 < s.points.length; i += 2) {
+      box.left = Math.min(box.left, s.points[i] - r);
+      box.right = Math.max(box.right, s.points[i] + r);
+      box.top = Math.min(box.top, s.points[i + 1] - r);
+      box.bottom = Math.max(box.bottom, s.points[i + 1] + r);
+    }
+  }
+  return box;
+}
+
 /** How near an arc's end must be to a head's center to belong to it. */
 const ARC_REACH = 0.05;
 
@@ -92,7 +113,7 @@ const centerX = (s: Stroke) => {
  * is written again where the new key and the bar need one. Chord names get their new
  * names. When a key signature changes width, everything on its line moves with its bar.
  */
-function transposePage(score: Score, p: number, before: SystemLayout[], after: SystemLayout[], ivs: Interval[], keys: number[]): Stroke[] {
+function transposePage(score: Score, p: number, before: SystemLayout[], after: SystemLayout[], ivs: Interval[], keys: number[]): { strokes: Stroke[]; handDrawn: number } {
   const strokes = score.pages[p].strokes;
   const maps = before.map((sys, i) => barMap(sys, after[i]));
   const notes = readNotes(score, p, strokes);
@@ -119,6 +140,8 @@ function transposePage(score: Score, p: number, before: SystemLayout[], after: S
   const shift = new Map<number, { dx: number; dy: number }>();
   const done = new Set<number>();
   const ledgers: Stroke[] = [];
+  /** The music drawn again on each line, for keeping chord names clear of it. */
+  const redrawn: { line: number; strokes: Stroke[] }[] = [];
   for (const { n, dx, dy } of moved) {
     n.ledgers.forEach(i => done.add(i));
     if (n.sign) for (let i = n.sign.start; i < n.sign.start + n.sign.count; i++) done.add(i);
@@ -134,6 +157,7 @@ function transposePage(score: Score, p: number, before: SystemLayout[], after: S
       add.push(l);
     }
     replace.set(n.head, add);
+    redrawn.push({ line: n.line, strokes: add });
   }
   // Stems, flags and beams are drawn again around the moved heads, pointing the way the
   // new notes need. A group whose heads are not all read (a hand-drawn head) stays as it is.
@@ -148,7 +172,9 @@ function transposePage(score: Score, p: number, before: SystemLayout[], after: S
     const first = byHead.get(g.chords[0][0])!.n;
     const middle = after[first.line].staves[first.stave].top + 2 * S;
     g.strokes.forEach(i => done.add(i));
-    replace.set(Math.min(...g.strokes), groupStrokes(chords, stemsUp(chords.flat().map(h => h.y), middle), g.beams, g.flags));
+    const drawn = groupStrokes(chords, stemsUp(chords.flat().map(h => h.y), middle), g.beams, g.flags);
+    replace.set(Math.min(...g.strokes), drawn);
+    redrawn.push({ line: first.line, strokes: drawn });
   }
   // Arcs are drawn again between their moved heads, on the same side, with their triplet.
   const noteAt = (p: { x: number; y: number }) => moved.find(m => Math.abs(m.n.x - p.x) <= ARC_REACH && Math.abs(m.n.y - p.y) <= ARC_REACH);
@@ -158,12 +184,29 @@ function transposePage(score: Score, p: number, before: SystemLayout[], after: S
     const r = noteAt(ends.right);
     if (!l || !r) continue;
     for (let i = arc.index; i < arc.index + arc.count; i++) done.add(i);
-    replace.set(arc.index, arcBetween({ x: l.n.x + l.dx, y: l.n.y + l.dy }, { x: r.n.x + r.dx, y: r.n.y + r.dy }, arc.above, arc.triplet));
+    const drawn = arcBetween({ x: l.n.x + l.dx, y: l.n.y + l.dy }, { x: r.n.x + r.dx, y: r.n.y + r.dy }, arc.above, arc.triplet);
+    replace.set(arc.index, drawn);
+    redrawn.push({ line: l.n.line, strokes: drawn });
   }
+  // Chord names get their new names. When the music drawn again under the names of a line
+  // rises into them, all the names of that line go up together, clear of it.
+  const chordsOf = new Map<number, { c: PlacedChord; name: Chord; x: number }[]>();
   for (const c of placedChords(strokes)) {
     const line = lineOf(before, c.y);
-    replace.set(c.start, chordStrokes(transposeChord(c, ivs[line]), grid(maps[line](c.x)), c.y));
+    chordsOf.set(line, [...(chordsOf.get(line) ?? []), { c, name: transposeChord(c, ivs[line]), x: grid(maps[line](c.x)) }]);
     for (let i = c.start + 1; i < c.start + c.count; i++) done.add(i);
+  }
+  for (const [line, chords] of chordsOf) {
+    const under = redrawn.filter(r => r.line === line).flatMap(r => r.strokes);
+    let lift = 0;
+    for (const { c, name, x } of chords) {
+      const box = boxOf(chordStrokes(name, x, c.y));
+      const tops = under.map(boxOf).filter(b => b.right > box.left - CHORD_SIDE && b.left < box.right + CHORD_SIDE).map(b => b.top);
+      if (!tops.length) continue;
+      const top = Math.min(...tops);
+      if (box.bottom + CHORD_NEAR > top) lift = Math.max(lift, box.bottom + CHORD_CLEAR - top);
+    }
+    for (const { c, name, x } of chords) replace.set(c.start, chordStrokes(name, x, grid(c.y - lift)));
   }
   for (const sym of placedSymbols(strokes)) {
     if (done.has(sym.start) || replace.has(sym.start)) continue;
@@ -172,22 +215,38 @@ function transposePage(score: Score, p: number, before: SystemLayout[], after: S
   }
 
   const out: Stroke[] = [];
+  let handDrawn = 0;
   strokes.forEach((s, i) => {
     const r = replace.get(i);
     if (r) return void out.push(...r);
     if (done.has(i)) return;
     const m = shift.get(i);
     if (m) return void out.push(shiftBy(s, m.dx, m.dy));
-    // Anything else (hand-drawn ink, beams, arcs) keeps its place in its bar.
+    // Anything else is hand-drawn: it keeps its place in its bar.
+    handDrawn++;
     if (s.points.length < 2) return void out.push(s);
     const line = lineOf(before, s.points[1]);
     const cx = centerX(s);
     out.push(shiftBy(s, maps[line](cx) - cx, 0));
   });
-  return out;
+  return { strokes: out, handDrawn };
 }
 
 export function transposeScore(score: Score, iv: Interval): Score {
+  return transposeReport(score, iv).score;
+}
+
+/** "12 hand-drawn strokes", for the dialog and the notice. */
+export const handDrawnText = (n: number) => `${n} hand-drawn stroke${n === 1 ? '' : 's'}`;
+
+/** The number of strokes that a transpose leaves where they are, because the app cannot read them. */
+export function handDrawnStrokes(score: Score): number {
+  return transposeReport(score, { steps: 0, semitones: 0 }).handDrawn;
+}
+
+/** The transposed score, and how many hand-drawn strokes stayed where they were. */
+export function transposeReport(score: Score, iv: Interval): { score: Score; handDrawn: number } {
+  let handDrawn = 0;
   const pages: Page[] = score.pages.map((page, p) => {
     const systems = layout(score, p).systems;
     // Each line: its new key, and the interval that spells its chords. A line with no key
@@ -204,8 +263,10 @@ export function transposeScore(score: Score, iv: Interval): Score {
     while (lines.length && lines[lines.length - 1] === null) lines.pop();
     if (lines.length) out.lines = lines;
     const after = layout({ ...score, pages: score.pages.map((pg, k) => (k === p ? out : pg)) }, p).systems;
-    out.strokes = transposePage(score, p, systems, after, spelled, after.map(sys => sys.key));
+    const done = transposePage(score, p, systems, after, spelled, after.map(sys => sys.key));
+    out.strokes = done.strokes;
+    handDrawn += done.handDrawn;
     return out;
   });
-  return { ...score, pages };
+  return { score: { ...score, pages }, handDrawn };
 }

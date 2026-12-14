@@ -14,8 +14,8 @@ import { recognizeRest, restStrokes } from '../rests';
 import { recognizeSign, signStrokes } from '../signs';
 import { changeSymbol, findSymbolAt } from '../symbols';
 import { stemFor } from '../stems';
-import { scoreKey, transposeScore } from '../transpose';
-import type { Interval } from '../pitch';
+import { handDrawnStrokes, handDrawnText, scoreKey, transposeReport } from '../transpose';
+import { keyName, type Interval } from '../pitch';
 import { chordStrokes, findChordAt, nextSuffix, placedChords, setAccidental, setBass, setSuffix, type Accidental, type Bass, type PlacedChord } from '../chords';
 import { readLetter } from '../letters';
 import type { Stroke } from '../model';
@@ -41,10 +41,13 @@ export type Dialog =
   | { kind: 'removePage' }
   | { kind: 'chordVariations'; page: number; chord: PlacedChord }
   | { kind: 'lineOptions'; page: number; line: number; options: LineOptions; defaultBars: number }
-  | { kind: 'transpose'; key: number };
+  | { kind: 'transpose'; key: number; handDrawn: number };
 
 /** The chords tool draws letters that become chord names. */
 export type ToolKind = 'pen' | 'eraser' | 'chord';
+
+/** How long a notice stays on screen. */
+const NOTICE_MS = 6000;
 
 /** A written letter is read after the pen rests this long, so a letter can have several strokes. */
 const LETTER_PAUSE_MS = 900;
@@ -69,6 +72,8 @@ export type AppView = {
   canRedo: boolean;
   zoomLabel: string;
   dialog: Dialog | null;
+  /** A short line at the bottom of the screen that goes away by itself. */
+  notice: string | null;
   auth: { state: AuthState; account: Account | null; problem: string | null };
   sync: SyncView;
 };
@@ -90,6 +95,8 @@ export class AppController {
   private entries: Entry[] = [];
   private dialog: Dialog | null = null;
   private zoomLabel = '100%';
+  private notice: string | null = null;
+  private noticeTimer = 0;
   private fullScreen = false;
   /** The browser is in full screen for us, so leaving it ends our full screen too. */
   private askedBrowserFullScreen = false;
@@ -163,6 +170,7 @@ export class AppController {
       canRedo: this.history.canRedo,
       zoomLabel: this.zoomLabel,
       dialog: this.dialog,
+      notice: this.notice,
       auth: { state: this.auth.state, account: this.auth.account, problem: this.auth.problem },
       sync: this.sync?.view() ?? { connected: false, busy: false, failure: null, last: null, lastAt: null },
     };
@@ -515,7 +523,7 @@ export class AppController {
     if (!this.score) return;
     this.readLetterNow();
     this.stage?.finishInput();
-    this.openDialog({ kind: 'transpose', key: scoreKey(this.score) });
+    this.openDialog({ kind: 'transpose', key: scoreKey(this.score), handDrawn: handDrawnStrokes(this.score) });
   }
 
   /** Transposes the whole score as one undo step. */
@@ -524,10 +532,22 @@ export class AppController {
     const s = this.score;
     if (!s || (iv.steps === 0 && iv.semitones === 0)) return;
     const before = s.pages;
-    const after = transposeScore(s, iv).pages;
-    this.history.exec(s, { type: 'transpose', before, after });
+    const done = transposeReport(s, iv);
+    this.history.exec(s, { type: 'transpose', before, after: done.score.pages });
     this.stage?.redraw();
+    const stayed = done.handDrawn > 0 ? ` ${handDrawnText(done.handDrawn)} did not move.` : '';
+    this.showNotice(`Transposed to ${keyName(scoreKey(done.score))}.${stayed} Undo to go back.`);
     this.changed();
+  }
+
+  /** Shows a short line for a few seconds. */
+  private showNotice(text: string): void {
+    this.notice = text;
+    window.clearTimeout(this.noticeTimer);
+    this.noticeTimer = window.setTimeout(() => {
+      this.notice = null;
+      this.emit();
+    }, NOTICE_MS);
   }
 
   // ---------------------------------------------------------------- full screen

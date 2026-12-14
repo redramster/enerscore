@@ -5,6 +5,7 @@ import { INTERVALS, intervalBetweenKeys, keyName, transposeKey, type Interval } 
 import type { Entry } from '../library';
 import { DEFAULT_BARS, MAX_BARS, MAX_VOLTA, MIN_BARS, TIME_SIGNATURES, type Arrangement, type BarOptions, type LineOptions } from '../model';
 import type { Paper } from '../pdf';
+import { handDrawnText } from '../transpose';
 import { clamp } from '../util';
 
 /** A dialog over the page. onClose: a tap on the dimmed background closes the dialog. */
@@ -382,7 +383,7 @@ const KEYS = [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6];
 const shortName = (fifths: number) => keyName(fifths).replace(' major', '');
 
 /** Up or down by an interval, or to a key. It shows the key that results. */
-export function TransposeDialog({ currentKey, onTranspose, onCancel }: { currentKey: number; onTranspose(iv: Interval): void; onCancel(): void }) {
+export function TransposeDialog({ currentKey, handDrawn, onTranspose, onCancel }: { currentKey: number; handDrawn: number; onTranspose(iv: Interval): void; onCancel(): void }) {
   const [mode, setMode] = useState<'interval' | 'key'>('interval');
   const [up, setUp] = useState(true);
   const [short, setShort] = useState('M2');
@@ -460,7 +461,8 @@ export function TransposeDialog({ currentKey, onTranspose, onCancel }: { current
         )}
         <p className="note" aria-live="polite">
           {mode === 'interval' && `${up ? 'Up' : 'Down'} ${chosen.semitones} semitone${chosen.semitones === 1 ? '' : 's'}: `}
-          {keyName(currentKey)} → {keyName(result)}. Notes with their stems, beams and slurs, signs, chord names and key signatures move. Hand-drawn marks stay.
+          {keyName(currentKey)} → {keyName(result)}. Notes with their stems, beams and slurs, signs, chord names and key signatures move.
+          {handDrawn > 0 && ` ${handDrawnText(handDrawn)} will not move.`}
         </p>
         <div className="choices">
           <button type="button" className="btn primary" disabled={none} onClick={() => onTranspose(iv)}>Transpose</button>
