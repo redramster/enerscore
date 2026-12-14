@@ -92,6 +92,13 @@ export function findHead(s: Stroke): Head | null {
   return { x, y, stroke: s };
 }
 
+/** The place of a head's dot in the page's strokes, or -1 when it has none. */
+export function dotOf(strokes: Stroke[], h: Head): number {
+  return strokes.findIndex(
+    s => s.width === DOT_WIDTH && s.points.length === 2 && Math.abs(s.points[0] - (h.x + DOT_OFFSET)) <= SAME && Math.abs(s.points[1] - h.y) <= SAME,
+  );
+}
+
 /** A placed note: its kind, its center, and the place of its head and dot in the page's strokes. */
 export interface PlacedNote {
   kind: NoteKind;
@@ -112,9 +119,7 @@ export function findNoteAt(strokes: Stroke[], x: number, y: number): PlacedNote 
   });
   if (!best) return null;
   const { h, i } = best as { h: Head; i: number };
-  const dot = strokes.findIndex(
-    s => s.width === DOT_WIDTH && s.points.length === 2 && Math.abs(s.points[0] - (h.x + DOT_OFFSET)) <= SAME && Math.abs(s.points[1] - h.y) <= SAME,
-  );
+  const dot = dotOf(strokes, h);
   const filled = h.stroke.width === FILLED_WIDTH;
   const kind: NoteKind = dot >= 0 ? (filled ? 'dotted' : 'dottedEmpty') : filled ? 'filled' : 'empty';
   return { kind, x: h.x, y: h.y, head: i, dot: dot >= 0 ? dot : null };

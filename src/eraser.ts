@@ -1,4 +1,5 @@
 import type { Stroke } from './model';
+import { shapeGroups } from './shapes';
 import { clamp } from './util';
 
 /** Pieces shorter than this are removed after a cut, mm. */
@@ -98,26 +99,33 @@ function strokeBox(s: Stroke): [number, number, number, number] {
 
 /**
  * Erases what an eraser of the given radius touches at (cx, cy). The eraser also
- * removes ink that it touches only with the edge of a thick stroke.
+ * removes ink that it touches only with the edge of a thick stroke. Hand-drawn ink is
+ * cut where the eraser touches it; a shape the app placed (see shapeGroups) goes whole.
  * Returns the same array when nothing was touched, else a new array. The input strokes
  * are not changed.
  */
 export function eraseAt(strokes: Stroke[], cx: number, cy: number, radius: number): Stroke[] {
-  let out: Stroke[] | null = null;
+  const touched = new Map<number, Stroke[]>();
   for (let i = 0; i < strokes.length; i++) {
     const s = strokes[i];
     const r = radius + s.width / 2;
     const box = strokeBox(s);
     const near = cx >= box[0] - r && cx <= box[2] + r && cy >= box[1] - r && cy <= box[3] + r;
     const pieces = near ? cutStroke(s, cx, cy, r) : null;
-    if (pieces) {
-      out ??= strokes.slice(0, i);
-      out.push(...pieces);
-    } else if (out) {
-      out.push(s);
-    }
+    if (pieces) touched.set(i, pieces);
   }
-  return out ?? strokes;
+  if (touched.size === 0) return strokes;
+  const groups = shapeGroups(strokes);
+  const whole = new Set<number>();
+  for (const i of touched.keys()) for (const k of groups.get(i) ?? []) whole.add(k);
+  const out: Stroke[] = [];
+  strokes.forEach((s, i) => {
+    if (whole.has(i)) return;
+    const pieces = touched.get(i);
+    if (pieces) out.push(...pieces);
+    else out.push(s);
+  });
+  return out;
 }
 
 /** Erases along a straight eraser move, so a fast drag leaves no gaps between pointer samples. */

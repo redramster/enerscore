@@ -116,7 +116,7 @@ export interface PlacedBeam {
 }
 
 /** The placed beams on a page, each with the beams added to it. */
-function placedBeams(strokes: Stroke[]): PlacedBeam[] {
+export function placedBeams(strokes: Stroke[]): PlacedBeam[] {
   const stems = placedStems(strokes);
   const out: PlacedBeam[] = [];
   strokes.forEach((s, index) => {

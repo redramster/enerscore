@@ -161,6 +161,12 @@ export function snapToStave(score: Score, pageIndex: number, y: number): number 
 const LEDGER_WIDTH = 0.22;
 const LEDGER_HALF = 0.62 * STAVE_SPACE + 0.4 * STAVE_SPACE;
 
+/** A ledger line as the app places it. */
+export function isLedgerLine(s: Stroke): boolean {
+  const p = s.points;
+  return s.width === LEDGER_WIDTH && p.length === 4 && Math.abs(p[1] - p[3]) < 0.02 && Math.abs(p[2] - p[0] - 2 * LEDGER_HALF) < 0.04;
+}
+
 /**
  * The ledger lines for a note head at (x, y) above or below its stave: one at each line
  * position from the stave out to the note. They are ordinary strokes.
