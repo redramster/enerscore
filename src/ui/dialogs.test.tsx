@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ChordVariationsDialog, LineOptionsDialog, NewScoreDialog, RemovePageDialog, RenameDialog } from './dialogs';
+import { ChordVariationsDialog, LineOptionsDialog, NewScoreDialog, TransposeDialog, RemovePageDialog, RenameDialog } from './dialogs';
 
 afterEach(cleanup);
 
@@ -129,5 +129,41 @@ describe('ChordVariationsDialog bass note', () => {
     expect(onBass).toHaveBeenLastCalledWith({ root: 'B', accidental: '♯' });
     fireEvent.click(screen.getByRole('radio', { name: 'No bass' }));
     expect(onBass).toHaveBeenLastCalledWith(null);
+  });
+});
+
+describe('TransposeDialog', () => {
+  it('transposes up or down by an interval, and shows the key it leads to', () => {
+    const onTranspose = vi.fn();
+    render(<TransposeDialog currentKey={-1} onTranspose={onTranspose} onCancel={() => {}} />);
+    expect(screen.getByText(/F major → G major/)).toBeTruthy();   // up a major 2nd by default
+    fireEvent.click(screen.getByRole('radio', { name: 'Down' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Minor 3rd' }));
+    expect(screen.getByText(/F major → D major/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Transpose' }));
+    expect(onTranspose).toHaveBeenCalledWith({ steps: -2, semitones: -3 });
+  });
+
+  it('sets the interval for a transposing instrument', () => {
+    const onTranspose = vi.fn();
+    render(<TransposeDialog currentKey={0} onTranspose={onTranspose} onCancel={() => {}} />);
+    fireEvent.click(screen.getByRole('radio', { name: 'Down' }));
+    fireEvent.click(screen.getByRole('button', { name: 'For E♭ instrument' }));
+    expect(screen.getByText(/C major → A major/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Transpose' }));
+    expect(onTranspose).toHaveBeenCalledWith({ steps: 5, semitones: 9 });
+  });
+
+  it('goes to a chosen key, the shorter way or the way chosen', () => {
+    const onTranspose = vi.fn();
+    render(<TransposeDialog currentKey={0} onTranspose={onTranspose} onCancel={() => {}} />);
+    fireEvent.click(screen.getByRole('radio', { name: 'To key' }));
+    expect(screen.getByRole('button', { name: 'Transpose' }).hasAttribute('disabled')).toBe(true);   // C to C
+    fireEvent.click(screen.getByRole('radio', { name: 'G' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Transpose' }));
+    expect(onTranspose).toHaveBeenLastCalledWith({ steps: -3, semitones: -5 });   // down a 4th is shorter
+    fireEvent.click(screen.getByRole('radio', { name: 'Up' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Transpose' }));
+    expect(onTranspose).toHaveBeenLastCalledWith({ steps: 4, semitones: 7 });
   });
 });

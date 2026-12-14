@@ -14,6 +14,8 @@ import { recognizeRest, restStrokes } from '../rests';
 import { recognizeSign, signStrokes } from '../signs';
 import { changeSymbol, findSymbolAt } from '../symbols';
 import { stemFor } from '../stems';
+import { scoreKey, transposeScore } from '../transpose';
+import type { Interval } from '../pitch';
 import { chordStrokes, findChordAt, nextSuffix, placedChords, setAccidental, setBass, setSuffix, type Accidental, type Bass, type PlacedChord } from '../chords';
 import { readLetter } from '../letters';
 import type { Stroke } from '../model';
@@ -38,7 +40,8 @@ export type Dialog =
   | { kind: 'qr' }
   | { kind: 'removePage' }
   | { kind: 'chordVariations'; page: number; chord: PlacedChord }
-  | { kind: 'lineOptions'; page: number; line: number; options: LineOptions; defaultBars: number };
+  | { kind: 'lineOptions'; page: number; line: number; options: LineOptions; defaultBars: number }
+  | { kind: 'transpose'; key: number };
 
 /** The chords tool draws letters that become chord names. */
 export type ToolKind = 'pen' | 'eraser' | 'chord';
@@ -502,6 +505,27 @@ export class AppController {
     if (JSON.stringify(before) === JSON.stringify(after)) return;
     this.history.exec(s, { type: 'lineOptions', page: d.page, line: d.line, before, after });
     // The staves layer changes, so the whole page draws again.
+    this.stage?.redraw();
+    this.changed();
+  }
+
+  // ---------------------------------------------------------------- transpose
+
+  openTranspose(): void {
+    if (!this.score) return;
+    this.readLetterNow();
+    this.stage?.finishInput();
+    this.openDialog({ kind: 'transpose', key: scoreKey(this.score) });
+  }
+
+  /** Transposes the whole score as one undo step. */
+  transpose(iv: Interval): void {
+    this.closeDialog();
+    const s = this.score;
+    if (!s || (iv.steps === 0 && iv.semitones === 0)) return;
+    const before = s.pages;
+    const after = transposeScore(s, iv).pages;
+    this.history.exec(s, { type: 'transpose', before, after });
     this.stage?.redraw();
     this.changed();
   }

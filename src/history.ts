@@ -13,6 +13,8 @@ export type Command =
   | { type: 'change'; page: number; before: Stroke[]; after: Stroke[] }
   | { type: 'addPage' }
   | { type: 'removePage'; page: number; removed: Page }
+  /** The whole score transposed: every page's strokes and line options before and after. */
+  | { type: 'transpose'; before: Page[]; after: Page[] }
   /** The options of one line of a page: bars, time signature, repeats, voltas. */
   | { type: 'lineOptions'; page: number; line: number; before: LineOptions | null; after: LineOptions | null }
   | { type: 'rename'; before: string; after: string };
@@ -24,6 +26,9 @@ function setLine(page: Page, line: number, options: LineOptions | null): void {
   page.lines = lines;
 }
 
+/** Copies of the pages, so later changes to the score never change the copies kept for undo. */
+const copyPages = (pages: Page[]): Page[] => pages.map(p => ({ strokes: p.strokes.slice(), ...(p.lines ? { lines: p.lines.slice() } : {}) }));
+
 function apply(score: Score, c: Command): void {
   if (c.type === 'addStroke') score.pages[c.page].strokes.push(c.stroke);
   else if (c.type === 'addStrokes') score.pages[c.page].strokes.push(...c.strokes);
@@ -31,6 +36,7 @@ function apply(score: Score, c: Command): void {
   else if (c.type === 'rename') score.name = c.after;
   else if (c.type === 'removePage') score.pages.splice(c.page, 1);
   else if (c.type === 'lineOptions') setLine(score.pages[c.page], c.line, c.after);
+  else if (c.type === 'transpose') score.pages = copyPages(c.after);
   else score.pages.push({ strokes: [] });
 }
 
@@ -53,6 +59,8 @@ function revert(score: Score, c: Command): void {
     score.pages.splice(c.page, 0, c.removed);
   } else if (c.type === 'lineOptions') {
     setLine(score.pages[c.page], c.line, c.before);
+  } else if (c.type === 'transpose') {
+    score.pages = copyPages(c.before);
   } else {
     score.pages.pop();
   }
@@ -142,7 +150,7 @@ export class History {
 
 /** The page to show after a command was done, undone or redone, so the user sees the change. */
 export function pageToShow(c: Command, score: Score, currentPage: number, direction: 'undo' | 'redo' = 'redo'): number {
-  if (c.type === 'rename') return currentPage;
+  if (c.type === 'rename' || c.type === 'transpose') return Math.min(currentPage, score.pages.length - 1);
   // After a page is removed, show the page before it. After undo, show the page again.
   if (c.type === 'removePage') return direction === 'undo' ? c.page : Math.max(c.page - 1, 0);
   if (c.type !== 'addPage') return c.page;

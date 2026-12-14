@@ -13,6 +13,9 @@ export function Toolbar() {
       </button>
       <span id="scoreName">{view.scoreName ?? 'Enerscore'}</span>
       <span className="grow" />
+      <button className="tb" title="Transpose" aria-label="Transpose" disabled={!has} onClick={() => app.openTranspose()}>
+        {Icons.transpose}
+      </button>
       <button className="tb" title="Full screen" aria-label="Full screen" disabled={!has} onClick={() => app.enterFullScreen()}>
         {Icons.expand}
       </button>

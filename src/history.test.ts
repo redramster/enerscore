@@ -244,3 +244,20 @@ describe('lineOptions', () => {
     expect(pageToShow({ type: 'lineOptions', page: 0, line: 2, before: null, after: null }, score, 0)).toBe(0);
   });
 });
+
+describe('transpose', () => {
+  it('swaps all pages, and undo and redo do not share arrays with later changes', () => {
+    const score = createScore('x');
+    const h = new History();
+    const before = [{ strokes: [stroke(1)] }];
+    const after = [{ strokes: [stroke(2)], lines: [{ key: 2 }] }];
+    score.pages = [{ strokes: [stroke(1)] }];
+    h.exec(score, { type: 'transpose', before, after });
+    expect(score.pages).toEqual(after);
+    score.pages[0].strokes.push(stroke(3));   // a later change must not reach the kept pages
+    h.undo(score);
+    expect(score.pages).toEqual(before);
+    h.redo(score);
+    expect(score.pages).toEqual(after);
+  });
+});

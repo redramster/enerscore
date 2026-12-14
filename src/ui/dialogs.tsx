@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { RowAction } from '../app/controller';
 import { ACCIDENTALS, MENU_SUFFIXES, ROOTS, type Accidental, type Bass } from '../chords';
+import { INTERVALS, intervalBetweenKeys, keyName, transposeKey, type Interval } from '../pitch';
 import type { Entry } from '../library';
 import { DEFAULT_BARS, MAX_BARS, MAX_VOLTA, MIN_BARS, TIME_SIGNATURES, type Arrangement, type BarOptions, type LineOptions } from '../model';
 import type { Paper } from '../pdf';
@@ -354,6 +355,103 @@ export function LineOptionsDialog({
         </div>
         <div className="choices">
           <button type="button" className="btn primary" onClick={save}>Save</button>
+          <button type="button" className="btn link" onClick={onCancel}>Cancel</button>
+        </div>
+      </div>
+    </Overlay>
+  );
+}
+
+/** Transposing instruments: the music goes up by this interval for them. */
+const INSTRUMENTS = [
+  { name: 'B♭ instrument', short: 'M2' },
+  { name: 'E♭ instrument', short: 'M6' },
+  { name: 'F instrument', short: 'P5' },
+];
+/** The keys the "To key" choice offers, from 6 flats to 6 sharps. */
+const KEYS = [-6, -5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5, 6];
+const shortName = (fifths: number) => keyName(fifths).replace(' major', '');
+
+/** Up or down by an interval, or to a key. It shows the key that results. */
+export function TransposeDialog({ currentKey, onTranspose, onCancel }: { currentKey: number; onTranspose(iv: Interval): void; onCancel(): void }) {
+  const [mode, setMode] = useState<'interval' | 'key'>('interval');
+  const [up, setUp] = useState(true);
+  const [short, setShort] = useState('M2');
+  const [target, setTarget] = useState(currentKey);
+  const [way, setWay] = useState<'shorter' | 'up' | 'down'>('shorter');
+  const chosen = INTERVALS.find(i => i.short === short)!;
+  const iv: Interval =
+    mode === 'interval'
+      ? { steps: up ? chosen.steps : -chosen.steps, semitones: up ? chosen.semitones : -chosen.semitones }
+      : intervalBetweenKeys(currentKey, target, way === 'shorter' ? undefined : way);
+  const result = transposeKey(currentKey, iv);
+  const none = iv.semitones === 0 && iv.steps === 0;
+  return (
+    <Overlay onClose={onCancel}>
+      <div className="card transposeCard">
+        <h2>Transpose</h2>
+        <div className="segmented" role="radiogroup" aria-label="Transpose by">
+          {(['interval', 'key'] as const).map(m => (
+            <button key={m} type="button" role="radio" aria-checked={mode === m} className={mode === m ? 'on' : undefined} onClick={() => setMode(m)}>
+              {m === 'interval' ? 'By interval' : 'To key'}
+            </button>
+          ))}
+        </div>
+        {mode === 'interval' ? (
+          <>
+            <div className="segmented" role="radiogroup" aria-label="Direction">
+              {[true, false].map(u => (
+                <button key={String(u)} type="button" role="radio" aria-checked={up === u} className={up === u ? 'on' : undefined} onClick={() => setUp(u)}>
+                  {u ? 'Up' : 'Down'}
+                </button>
+              ))}
+            </div>
+            <div className="numbers" role="radiogroup" aria-label="Interval">
+              {INTERVALS.map(i => (
+                <button key={i.short} type="button" role="radio" aria-checked={short === i.short} className={short === i.short ? 'on' : undefined} onClick={() => setShort(i.short)}>
+                  {i.name}
+                </button>
+              ))}
+            </div>
+            <div className="instruments">
+              {INSTRUMENTS.map(ins => (
+                <button
+                  key={ins.name}
+                  type="button"
+                  className="btn"
+                  onClick={() => {
+                    setUp(true);
+                    setShort(ins.short);
+                  }}
+                >
+                  For {ins.name}
+                </button>
+              ))}
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="numbers" role="radiogroup" aria-label="Key">
+              {KEYS.map(k => (
+                <button key={k} type="button" role="radio" aria-checked={target === k} className={target === k ? 'on' : undefined} onClick={() => setTarget(k)}>
+                  {shortName(k)}
+                </button>
+              ))}
+            </div>
+            <div className="segmented" role="radiogroup" aria-label="Which way">
+              {(['shorter', 'up', 'down'] as const).map(w => (
+                <button key={w} type="button" role="radio" aria-checked={way === w} className={way === w ? 'on' : undefined} onClick={() => setWay(w)}>
+                  {w === 'shorter' ? 'Shorter way' : w === 'up' ? 'Up' : 'Down'}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        <p className="note" aria-live="polite">
+          {keyName(currentKey)} → {keyName(result)}. Chord names and key signatures move; notes on the staves come in a next step.
+        </p>
+        <div className="choices">
+          <button type="button" className="btn primary" disabled={none} onClick={() => onTranspose(iv)}>Transpose</button>
           <button type="button" className="btn link" onClick={onCancel}>Cancel</button>
         </div>
       </div>

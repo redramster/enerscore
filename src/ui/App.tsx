@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import type { AppController } from '../app/controller';
 import { AppContext, useApp } from './context';
-import { ChordVariationsDialog, LineOptionsDialog, NewScoreDialog, PdfDialog, QrDialog, RemovePageDialog, RenameDialog, RowDialog } from './dialogs';
+import { ChordVariationsDialog, LineOptionsDialog, TransposeDialog, NewScoreDialog, PdfDialog, QrDialog, RemovePageDialog, RenameDialog, RowDialog } from './dialogs';
 import { Library } from './Library';
 import { PAGE_H, PAGE_W } from '../model';
 import { Icons } from './icons';
@@ -95,6 +95,8 @@ function Dialogs() {
       );
     case 'lineOptions':
       return <LineOptionsDialog line={dialog.line} options={dialog.options} defaultBars={dialog.defaultBars} onSave={o => app.saveLineOptions(o)} onCancel={close} />;
+    case 'transpose':
+      return <TransposeDialog currentKey={dialog.key} onTranspose={iv => app.transpose(iv)} onCancel={close} />;
     case 'removePage':
       return <RemovePageDialog page={view.pageIndex + 1} onRemove={() => app.removePage()} onCancel={close} />;
     default:

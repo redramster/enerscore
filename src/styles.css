@@ -271,3 +271,9 @@ input.invalid { border-color: #c0392b; }
   padding: 4px 12px; border-radius: 999px; background: rgba(0,0,0,.45); color: #fff; font-size: 13px; font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
+
+/* ---------- transpose ---------- */
+.transposeCard { max-width: 460px; }
+.transposeCard .segmented { margin-top: 12px; }
+.instruments { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.instruments .btn { height: 36px; padding: 0 10px; font-size: 13px; }
