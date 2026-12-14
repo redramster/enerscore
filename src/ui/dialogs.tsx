@@ -406,10 +406,12 @@ export function TransposeDialog({ currentKey, onTranspose, onCancel }: { current
                 </button>
               ))}
             </div>
-            <div className="numbers" role="radiogroup" aria-label="Interval">
+            <span className="label">Semitones</span>
+            {/* Each number of semitones has its usual interval behind it (3 is a minor 3rd), which spells the notes. */}
+            <div className="numbers semitones" role="radiogroup" aria-label="Semitones">
               {INTERVALS.map(i => (
-                <button key={i.short} type="button" role="radio" aria-checked={short === i.short} className={short === i.short ? 'on' : undefined} onClick={() => setShort(i.short)}>
-                  {i.name}
+                <button key={i.short} type="button" role="radio" aria-checked={short === i.short} className={short === i.short ? 'on' : undefined} title={i.name} onClick={() => setShort(i.short)}>
+                  {i.semitones}
                 </button>
               ))}
             </div>
@@ -448,6 +450,7 @@ export function TransposeDialog({ currentKey, onTranspose, onCancel }: { current
           </>
         )}
         <p className="note" aria-live="polite">
+          {mode === 'interval' && `${up ? 'Up' : 'Down'} ${chosen.semitones} semitone${chosen.semitones === 1 ? '' : 's'}: `}
           {keyName(currentKey)} → {keyName(result)}. Chord names and key signatures move; notes on the staves come in a next step.
         </p>
         <div className="choices">

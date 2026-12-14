@@ -277,3 +277,5 @@ input.invalid { border-color: #c0392b; }
 .transposeCard .segmented { margin-top: 12px; }
 .instruments { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .instruments .btn { height: 36px; padding: 0 10px; font-size: 13px; }
+.transposeCard > .label { display: block; margin-top: 12px; font-size: 13px; color: var(--muted); }
+.numbers.semitones { grid-template-columns: repeat(6, 1fr); margin-top: 6px; }

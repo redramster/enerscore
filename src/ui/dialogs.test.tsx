@@ -136,10 +136,11 @@ describe('TransposeDialog', () => {
   it('transposes up or down by an interval, and shows the key it leads to', () => {
     const onTranspose = vi.fn();
     render(<TransposeDialog currentKey={-1} onTranspose={onTranspose} onCancel={() => {}} />);
-    expect(screen.getByText(/F major → G major/)).toBeTruthy();   // up a major 2nd by default
+    expect(screen.getByText(/Up 2 semitones: F major → G major/)).toBeTruthy();   // up 2 semitones by default
+    expect(screen.getAllByRole('radio').filter(r => r.closest('[aria-label="Semitones"]')).map(r => r.textContent)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12']);
     fireEvent.click(screen.getByRole('radio', { name: 'Down' }));
-    fireEvent.click(screen.getByRole('radio', { name: 'Minor 3rd' }));
-    expect(screen.getByText(/F major → D major/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('radio', { name: '3' }));
+    expect(screen.getByText(/Down 3 semitones: F major → D major/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Transpose' }));
     expect(onTranspose).toHaveBeenCalledWith({ steps: -2, semitones: -3 });
   });
@@ -149,7 +150,8 @@ describe('TransposeDialog', () => {
     render(<TransposeDialog currentKey={0} onTranspose={onTranspose} onCancel={() => {}} />);
     fireEvent.click(screen.getByRole('radio', { name: 'Down' }));
     fireEvent.click(screen.getByRole('button', { name: 'For E♭ instrument' }));
-    expect(screen.getByText(/C major → A major/)).toBeTruthy();
+    expect(screen.getByText(/Up 9 semitones: C major → A major/)).toBeTruthy();
+    expect(screen.getByRole('radio', { name: '9' }).getAttribute('aria-checked')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Transpose' }));
     expect(onTranspose).toHaveBeenCalledWith({ steps: 5, semitones: 9 });
   });
