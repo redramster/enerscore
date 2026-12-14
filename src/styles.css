@@ -341,6 +341,7 @@ input.invalid { border-color: #c0392b; }
 }
 .fullNav button:hover:not(:disabled) { background: var(--select-bg); }
 .fullNav button:disabled { color: var(--line); cursor: default; }
+.fullNavPage { flex: none; min-width: 44px; padding: 0 4px; text-align: center; font-size: 14px; font-weight: 500; color: var(--cta); font-variant-numeric: tabular-nums; }
 .fullNav svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .exitFull svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .toast {

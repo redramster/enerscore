@@ -61,9 +61,12 @@ function Shell() {
             <button type="button" className="exitFull" title="Leave full screen" aria-label="Leave full screen" onClick={() => app.exitFullScreen()}>
               {Icons.collapse}
             </button>
-            <div className="fullPage" aria-live="polite">
-              {view.pageIndex + 1} / {view.pageCount}
-            </div>
+            {/* With the playlist controller, the page number is in it, between back and forward. */}
+            {!view.playlistNav && (
+              <div className="fullPage" aria-live="polite">
+                {view.pageIndex + 1} / {view.pageCount}
+              </div>
+            )}
           </>
         )}
         <Library />
@@ -85,6 +88,9 @@ function PlaylistNav() {
       <button type="button" aria-label="Back" title="Back" onClick={() => app.turn('prev')}>
         {Icons.prev}
       </button>
+      <span className="fullNavPage" aria-live="polite">
+        {view.pageIndex + 1} / {view.pageCount}
+      </span>
       <button type="button" aria-label="Forward" title="Forward" onClick={() => app.turn('next')}>
         {Icons.next}
       </button>
