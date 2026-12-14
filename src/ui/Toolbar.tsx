@@ -18,6 +18,18 @@ export function Toolbar() {
           {Icons.transpose}
         </button>
       )}
+      {view.pdf && (
+        <button
+          className={`tb${view.musicTools ? ' active' : ''}`}
+          title={view.musicTools ? 'Music tools on: notes and signs snap to the staffs found on this PDF' : 'Music tools off: the pen draws plain ink'}
+          aria-label="Music tools"
+          aria-pressed={view.musicTools}
+          disabled={!has}
+          onClick={() => app.setMusicTools(!view.musicTools)}
+        >
+          {Icons.staff}
+        </button>
+      )}
       <button className="tb" title="Full screen" aria-label="Full screen" disabled={!has} onClick={() => app.enterFullScreen()}>
         {Icons.expand}
       </button>

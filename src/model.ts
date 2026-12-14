@@ -24,8 +24,13 @@ export type BarOptions = { repeatStart?: boolean; repeatEnd?: boolean; volta?: n
  * key: the key signature as a count of sharps (1 to 7) or flats (-1 to -7).
  */
 export type LineOptions = { bars?: number; time?: string; key?: number; bar?: BarOptions[] };
-/** lines[i] holds the options of line i of the page. */
-export type Page = { strokes: Stroke[]; lines?: (LineOptions | null)[] };
+/** A five-line staff found on a PDF page, in page units: its top line, the gap between its lines, and its ends. */
+export type PdfStaff = { top: number; space: number; x0: number; x1: number };
+/**
+ * lines[i] holds the options of line i of the page. staves: on a PDF page, the staffs
+ * found on it; missing until the page is first looked at, empty when it has none.
+ */
+export type Page = { strokes: Stroke[]; lines?: (LineOptions | null)[]; staves?: PdfStaff[] };
 export type Score = {
   version: 1;
   name: string;
@@ -36,7 +41,7 @@ export type Score = {
    * An imported PDF: page i of the score shows page i + 1 of the PDF under the ink, and
    * there are no staves. file: the id of the PDF in the browser's file store.
    */
-  pdf?: { file: string };
+  pdf?: { file: string; /** false: the music tools are off, and the pen draws plain ink. */ tools?: false };
 };
 
 export function createScore(name: string, arrangement: Arrangement = 'single', barsPerLine = DEFAULT_BARS): Score {
@@ -59,9 +64,10 @@ export function serializeScore(score: Score): string {
     pages: score.pages.map(p => {
       const lines = cleanLines(p.lines);
       const strokes = p.strokes.map(s => ({ width: s.width, points: s.points.map(round) }));
-      return lines ? { strokes, lines } : { strokes };
+      const staves = p.staves?.map(st => ({ top: round(st.top), space: round(st.space), x0: round(st.x0), x1: round(st.x1) }));
+      return { strokes, ...(lines ? { lines } : {}), ...(staves ? { staves } : {}) };
     }),
-    ...(score.pdf ? { pdf: { file: score.pdf.file } } : {}),
+    ...(score.pdf ? { pdf: { file: score.pdf.file, ...(score.pdf.tools === false ? { tools: false as const } : {}) } } : {}),
   });
 }
 
@@ -94,10 +100,17 @@ export function parseScore(text: string): Score {
         .filter((s: any) => s && isValidPoints(s.points))
         .map((s: any): Stroke => ({ width: Number(s.width) > 0 ? Number(s.width) : DEFAULT_PEN_WIDTH, points: s.points.slice() }));
       const lines = cleanLines(p && Array.isArray(p.lines) ? p.lines.map(readLine) : undefined);
-      return lines ? { strokes, lines } : { strokes };
+      const staves = Array.isArray(p?.staves) ? p.staves.filter(isStaff).map((st: PdfStaff) => ({ top: st.top, space: st.space, x0: st.x0, x1: st.x1 })) : undefined;
+      return { strokes, ...(lines ? { lines } : {}), ...(staves ? { staves } : {}) };
     }),
-    ...(typeof data.pdf?.file === 'string' && data.pdf.file ? { pdf: { file: data.pdf.file } } : {}),
+    ...(typeof data.pdf?.file === 'string' && data.pdf.file
+      ? { pdf: { file: data.pdf.file, ...(data.pdf.tools === false ? { tools: false as const } : {}) } }
+      : {}),
   };
+}
+
+function isStaff(s: any): s is PdfStaff {
+  return !!s && [s.top, s.space, s.x0, s.x1].every(Number.isFinite) && s.space > 0 && s.x1 > s.x0;
 }
 
 export function fileName(score: Score, extension = 'score.json'): string {

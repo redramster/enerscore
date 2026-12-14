@@ -90,3 +90,17 @@ describe('PDF scores', () => {
     expect(parseScore(serializeScore(createScore('Plain'))).pdf).toBeUndefined();
   });
 });
+
+describe('PDF staffs and the music tools switch', () => {
+  it('keep the found staffs of each page and the switch through a save', () => {
+    const score = createPdfScore('P', 'f', 3);
+    score.pages[0].staves = [{ top: 30.123, space: 1.8, x0: 15, x1: 190 }];
+    score.pages[1].staves = [];
+    score.pdf!.tools = false;
+    const back = parseScore(serializeScore(score));
+    expect(back.pages[0].staves).toEqual([{ top: 30.12, space: 1.8, x0: 15, x1: 190 }]);
+    expect(back.pages[1].staves).toEqual([]);
+    expect(back.pages[2].staves).toBeUndefined();
+    expect(back.pdf).toEqual({ file: 'f', tools: false });
+  });
+});

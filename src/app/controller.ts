@@ -14,7 +14,7 @@ import { findArcAt, toggleTriplet } from '../arcs';
 import { changeBeams, findBeamAt } from '../beams';
 import { changeFlags, findStemAt } from '../flags';
 import { changeSymbol, findSymbolAt } from '../symbols';
-import { penDot, penStroke } from '../pen';
+import { nearStaff, penDot, penStroke } from '../pen';
 import { handDrawnStrokes, handDrawnText, scoreKey, transposeReport } from '../transpose';
 import { keyName, type Interval } from '../pitch';
 import { chordStrokes, findChordAt, nextSuffix, placedChords, setAccidental, setBass, setSuffix, type Accidental, type Bass, type PlacedChord } from '../chords';
@@ -74,8 +74,10 @@ export type AppView = {
   /** The playlist shown on the Playlists tab, or null for the list of playlists. */
   openPlaylist: string | null;
   scoreName: string | null;
-  /** The open score is an imported PDF: its pages are fixed and it has no staves. */
+  /** The open score is an imported PDF: its pages are fixed and it has no staves of ours. */
   pdf: boolean;
+  /** On a PDF: notes and signs snap to the staffs found on it. Off: the pen draws plain ink. */
+  musicTools: boolean;
   pageIndex: number;
   pageCount: number;
   /** Full screen: no bars, the whole page, and a swipe turns the page. */
@@ -122,6 +124,9 @@ export class AppController {
   private stage: Stage | null = null;
   /** The open PDF's pages, once pdf.js has read them, and the stored file they come from. */
   private pdfPages: { file: string; pages: PdfPages } | null = null;
+  /** Staff detection runs one page at a time, after the page itself is drawn. */
+  private staffQueue: Promise<void> = Promise.resolve();
+  private readonly staffsAsked = new Set<string>();
   private mounted = false;
   private storageWarned = false;
   private updateIfReady: () => void = () => {};
@@ -185,10 +190,11 @@ export class AppController {
       openPlaylist: this.openPlaylistId,
       scoreName: s?.name ?? null,
       pdf: s?.pdf !== undefined,
+      musicTools: s?.pdf !== undefined && s.pdf.tools !== false,
       pageIndex: this.pageIndex,
       pageCount: s?.pages.length ?? 0,
       fullScreen: this.fullScreen,
-      lineButtons: s && !this.fullScreen ? layout(s, this.pageIndex).systems.map((sys, line) => ({ line, x: sys.x0 - 7, y: (sys.top + sys.bottom) / 2 })) : [],
+      lineButtons: s && !s.pdf && !this.fullScreen ? layout(s, this.pageIndex).systems.map((sys, line) => ({ line, x: sys.x0 - 7, y: (sys.top + sys.bottom) / 2 })) : [],
       toolKind: this.toolKind,
       penIndex: this.penIndex,
       canUndo: this.history.canUndo,
@@ -321,7 +327,7 @@ export class AppController {
     if (!s) return;
     if (this.toolKind === 'chord') return this.chordTapped(x, y);
     const page = this.pageIndex;
-    if (s.pdf) {
+    if (s.pdf && !nearStaff(s, page, x, y)) {
       this.history.exec(s, penDot(page, x, y, PEN_WIDTHS[this.penIndex]));
       this.changed();
       return;
@@ -376,7 +382,7 @@ export class AppController {
     const s = this.score;
     if (!s || this.toolKind === 'eraser') return null;
     const strokes = s.pages[this.pageIndex].strokes;
-    if (this.toolKind === 'pen' && !s.pdf) {
+    if (this.toolKind === 'pen') {
       const note = noteParts(strokes, s, this.pageIndex, x, y);
       if (note) return { note, places: note.moving };
     }
@@ -640,9 +646,48 @@ export class AppController {
       if (this.score?.pdf?.file !== file) return pages.destroy();   // another score opened meanwhile
       this.pdfPages = { file, pages };
       this.stage?.redrawStaff();
+      this.findStaffsSoon();
     } catch (err) {
       window.alert(err instanceof Error ? err.message : 'This PDF cannot be read.');
     }
+  }
+
+  /**
+   * Finds the staffs of the shown PDF page the first time it shows, and of the next page
+   * ahead. They are stored with the score, so this runs once a page.
+   */
+  private findStaffsSoon(): void {
+    const s = this.score;
+    const pdf = this.pdfPages;
+    if (!s?.pdf || !pdf || pdf.file !== s.pdf.file) return;
+    for (const index of [this.pageIndex, this.pageIndex + 1]) {
+      const key = `${pdf.file}:${index}`;
+      if (index >= s.pages.length || s.pages[index].staves || this.staffsAsked.has(key)) continue;
+      this.staffsAsked.add(key);
+      this.staffQueue = this.staffQueue.then(async () => {
+        if (this.score !== s) {
+          this.staffsAsked.delete(key);   // closed meanwhile: ask again next time
+          return;
+        }
+        try {
+          s.pages[index].staves = await pdf.pages.findStaffs(index);
+        } catch {
+          s.pages[index].staves = [];   // a page that cannot be drawn has no staffs to use
+        }
+        if (this.score !== s) return;
+        this.changed();
+      });
+    }
+  }
+
+  /** Turns the music tools of the open PDF on or off. It is a setting of the PDF, not an edit to undo. */
+  setMusicTools(on: boolean): void {
+    const s = this.score;
+    if (!s?.pdf) return;
+    this.stage?.finishInput();
+    s.pdf = on ? { file: s.pdf.file } : { file: s.pdf.file, tools: false };
+    this.showNotice(on ? 'Music tools on: notes and signs snap to the staffs found on this PDF.' : 'Music tools off: the pen draws plain ink.');
+    this.changed();
   }
 
   /** Imports a PDF as a new item on the PDFs tab and opens it. */
@@ -662,6 +707,7 @@ export class AppController {
       this.libraryTab = 'pdfs';
       this.openScore(id, score);
       this.stage?.redrawStaff();
+      this.findStaffsSoon();
     } catch (err) {
       window.alert(`Could not import this PDF. ${err instanceof Error ? err.message : ''}`);
     }
@@ -678,6 +724,7 @@ export class AppController {
     this.pageIndex = next;
     this.stage?.redraw();   // page 1 has the title, and page numbers appear with page 2
     this.emit();
+    this.findStaffsSoon();
   }
 
   setPen(index: number): void {

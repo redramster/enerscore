@@ -1,4 +1,4 @@
-import { PAGE_H, PAGE_W, type Score, type Stroke } from './model';
+import { PAGE_H, PAGE_W, type PdfStaff, type Score, type Stroke } from './model';
 import { clamp } from './util';
 
 /** Distance between two stave lines, mm. */
@@ -6,7 +6,9 @@ export const STAVE_SPACE = 2;
 export const STAVE_HEIGHT = 4 * STAVE_SPACE;
 
 export type ClefType = 'G' | 'F';
-export type StaveLayout = { top: number; clef: ClefType };
+/** space: the gap between the lines; a staff found on a PDF has its own, a score's is STAVE_SPACE. */
+export type StaveLayout = { top: number; clef: ClefType; space?: number };
+const spaceOf = (stave: StaveLayout) => stave.space ?? STAVE_SPACE;
 export type BarLayout = { x0: number; x1: number; repeatStart: boolean; repeatEnd: boolean; volta: number | null };
 export type SystemLayout = {
   x0: number;
@@ -43,8 +45,12 @@ export const KEY_OFFSET = CLEF_WIDTH - 0.5;
  * store these: they follow from the score settings.
  */
 export function layout(score: Score, pageIndex: number): PageLayout {
-  // A PDF page has its own music: no staves, title or page number of ours.
-  if (score.pdf) return { title: null, systems: [], pageNumber: { text: '', x: 0, y: 0, size: 0, maxWidth: 0, bold: false } };
+  // A PDF page has its own music: no title or page number of ours, and as staves the
+  // staffs found on it, while the music tools are on.
+  if (score.pdf) {
+    const staffs = score.pdf.tools === false ? [] : (score.pages[pageIndex]?.staves ?? []);
+    return { title: null, systems: staffs.map(pdfSystem), pageNumber: { text: '', x: 0, y: 0, size: 0, maxWidth: 0, bold: false } };
+  }
   const piano = score.arrangement === 'piano';
   const x0 = piano ? 20 : 15;
   const x1 = PAGE_W - 13;
@@ -99,8 +105,25 @@ export function inTitleBox(score: Score, pageIndex: number, x: number, y: number
   return Math.abs(x - title.x) <= halfWidth && y >= title.y - title.size * 1.3 && y <= title.y + title.size * 0.5;
 }
 
+/** A staff found on a PDF page, as a line of one stave. It has no bars, clef or options of ours. */
+function pdfSystem(st: PdfStaff): SystemLayout {
+  return {
+    x0: st.x0,
+    x1: st.x1,
+    top: st.top,
+    bottom: st.top + 4 * st.space,
+    staves: [{ top: st.top, clef: 'G', space: st.space }],
+    barXs: [st.x1],
+    firstBarX: st.x0,
+    bars: [],
+    time: null,
+    key: 0,
+    piano: false,
+  };
+}
+
 /** Notes snap above and below a stave as far as four ledger lines. */
-const SNAP_REACH = 4 * STAVE_SPACE;
+const SNAP_LEDGERS = 4;
 
 /** The stave whose center is nearest to y, if y is near it (on it, or out to the ledger lines). */
 export function nearestStave(score: Score, pageIndex: number, y: number): StaveLayout | null {
@@ -108,9 +131,11 @@ export function nearestStave(score: Score, pageIndex: number, y: number): StaveL
   let bestCenter = Infinity;
   for (const system of layout(score, pageIndex).systems) {
     for (const stave of system.staves) {
-      const outside = Math.max(stave.top - SNAP_REACH - y, y - (stave.top + STAVE_HEIGHT + SNAP_REACH), 0);
-      if (outside > STAVE_SPACE) continue;
-      const center = Math.abs(y - (stave.top + STAVE_HEIGHT / 2));
+      const space = spaceOf(stave);
+      const reach = SNAP_LEDGERS * space;
+      const outside = Math.max(stave.top - reach - y, y - (stave.top + 4 * space + reach), 0);
+      if (outside > space) continue;
+      const center = Math.abs(y - (stave.top + 2 * space));
       if (center < bestCenter) {
         bestCenter = center;
         best = stave;
@@ -128,7 +153,8 @@ export function nearestStave(score: Score, pageIndex: number, y: number): StaveL
 export function snapToStave(score: Score, pageIndex: number, y: number): number {
   const stave = nearestStave(score, pageIndex, y);
   if (!stave) return y;
-  return stave.top + Math.round((y - stave.top) / (STAVE_SPACE / 2)) * (STAVE_SPACE / 2);
+  const half = spaceOf(stave) / 2;
+  return stave.top + Math.round((y - stave.top) / half) * half;
 }
 
 /** A ledger line is a little thicker than a stave line and sticks out on both sides of the head. */
@@ -142,11 +168,12 @@ const LEDGER_HALF = 0.62 * STAVE_SPACE + 0.4 * STAVE_SPACE;
 export function ledgerLines(score: Score, pageIndex: number, x: number, y: number): Stroke[] {
   const stave = nearestStave(score, pageIndex, y);
   if (!stave) return [];
-  const bottom = stave.top + STAVE_HEIGHT;
+  const space = spaceOf(stave);
+  const bottom = stave.top + 4 * space;
   const out: Stroke[] = [];
   const line = (ly: number) => out.push({ width: LEDGER_WIDTH, points: [x - LEDGER_HALF, ly, x + LEDGER_HALF, ly] });
   // A small allowance, so a note exactly on a line position gets its line.
-  for (let ly = stave.top - STAVE_SPACE; ly >= y - 0.01; ly -= STAVE_SPACE) line(ly);
-  for (let ly = bottom + STAVE_SPACE; ly <= y + 0.01; ly += STAVE_SPACE) line(ly);
+  for (let ly = stave.top - space; ly >= y - 0.01; ly -= space) line(ly);
+  for (let ly = bottom + space; ly <= y + 0.01; ly += space) line(ly);
   return out;
 }

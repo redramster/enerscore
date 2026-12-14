@@ -1,5 +1,6 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { PAGE_H, PAGE_W } from './model';
+import { PAGE_H, PAGE_W, type PdfStaff } from './model';
+import { detectStaffs } from './staffs';
 
 /** Notation PDFs are small. A larger file is refused, which also keeps a later Drive upload simple. */
 export const MAX_PDF_BYTES = 5 * 1024 * 1024;
@@ -56,6 +57,9 @@ export async function openPdf(data: ArrayBuffer): Promise<PdfPages> {
 
 type Rendered = { width: number; image: HTMLCanvasElement; box: Box };
 
+/** Pixels per mm for staff detection: a 2 mm line gap is 16 pixels, and an A4 page is about 4 million pixels. */
+const DETECT_PX = 8;
+
 /** Rendered pages beyond this many are dropped, so a long PDF does not fill the iPad's memory. */
 const KEEP_PAGES = 4;
 
@@ -106,6 +110,27 @@ export class PdfPages {
     this.rendered.set(index, { width, image, box });
     while (this.rendered.size > KEEP_PAGES) this.rendered.delete(this.rendered.keys().next().value!);
     return true;
+  }
+
+  /**
+   * The five-line staffs on page `index`, in page units (mm on the A4 page). The page is
+   * drawn in grey at DETECT_PX pixels per mm for this, apart from the screen drawings.
+   * A tilted page gives none (see detectStaffs).
+   */
+  async findStaffs(index: number): Promise<PdfStaff[]> {
+    const page = await this.doc.getPage(index + 1);
+    const base = page.getViewport({ scale: 1 });
+    const box = fitPage(base.width, base.height);
+    const viewport = page.getViewport({ scale: (DETECT_PX * box.w) / base.width });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height);
+    await page.render({ canvas, viewport }).promise;
+    const rgba = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+    const grey = new Uint8Array(canvas.width * canvas.height);
+    for (let i = 0; i < grey.length; i++) grey[i] = (rgba[4 * i] * 3 + rgba[4 * i + 1] * 6 + rgba[4 * i + 2]) / 10;
+    const { staffs } = detectStaffs({ width: canvas.width, height: canvas.height, data: grey }, DETECT_PX);
+    return staffs.map(s => ({ top: box.y + s.top, space: s.space, x0: box.x + s.x0, x1: box.x + s.x1 }));
   }
 
   destroy(): void {

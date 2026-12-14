@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createPdfScore, createScore, type Stroke } from './model';
-import { penDot, penStroke } from './pen';
+import { nearStaff, penDot, penStroke } from './pen';
 import { recognizeSign } from './signs';
 import drawn from './signs.drawn.json';
 
@@ -14,8 +14,19 @@ describe('the pen', () => {
     expect(c.type).toBe('addStrokes');
   });
 
-  it('keeps every stroke as drawn on a PDF', () => {
+  it('keeps every stroke as drawn on a PDF page without staffs', () => {
     expect(penStroke(createPdfScore('P', 'f', 2), 1, box)).toEqual({ type: 'addStroke', page: 1, stroke: box });
+  });
+
+  it('turns a shape into its sign at a staff found on a PDF, and nowhere else on the page', () => {
+    const [x, y] = [box.points[0], box.points[1]];
+    const pdf = createPdfScore('P', 'f', 1);
+    pdf.pages[0].staves = [{ top: y - 2, space: 1.8, x0: x - 50, x1: x + 50 }];
+    expect(nearStaff(pdf, 0, x, y)).toBe(true);
+    expect(penStroke(pdf, 0, box).type).toBe('addStrokes');
+    expect(nearStaff(pdf, 0, x, y + 40)).toBe(false);
+    pdf.pdf!.tools = false;
+    expect(penStroke(pdf, 0, box)).toEqual({ type: 'addStroke', page: 0, stroke: box });
   });
 
   it('leaves a dot of the pen width for a tap on a PDF', () => {

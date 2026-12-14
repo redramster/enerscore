@@ -201,3 +201,27 @@ describe('PDF pages', () => {
     expect(l.title).toBeNull();
   });
 });
+
+describe('staffs found on a PDF page', () => {
+  const score = () => {
+    const s = pdfScore('Song', 'f', 2);
+    s.pages[0].staves = [{ top: 40, space: 1.8, x0: 15, x1: 190 }];
+    return s;
+  };
+
+  it('are the lines of the page while the music tools are on', () => {
+    const s = score();
+    expect(layout(s, 0).systems.map(sys => [sys.top, sys.bottom, sys.x0, sys.x1])).toEqual([[40, 47.2, 15, 190]]);
+    expect(layout(s, 1).systems).toEqual([]);
+    s.pdf!.tools = false;
+    expect(layout(s, 0).systems).toEqual([]);
+  });
+
+  it('snap a note to their own line gap and give it ledger lines at that gap', () => {
+    const s = score();
+    expect(snapToStave(s, 0, 41.0)).toBeCloseTo(40.9, 5);     // half a 1.8 mm gap below the top line
+    expect(snapToStave(s, 0, 36.5)).toBeCloseTo(36.4, 5);     // on the second ledger line above
+    expect(ledgerLines(s, 0, 100, 36.4).map(l => l.points[1])).toEqual([expect.closeTo(38.2, 5), expect.closeTo(36.4, 5)]);
+    expect(snapToStave(s, 0, 100)).toBe(100);                  // far from the staff
+  });
+});
