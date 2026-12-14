@@ -136,15 +136,20 @@ input.invalid { border-color: #c0392b; }
   overflow-y: auto; touch-action: pan-y; -webkit-overflow-scrolling: touch;
   background: var(--stage) url('./ui/wallpaper.svg') repeat;
   background-attachment: local;
-  padding: calc(env(safe-area-inset-top) + 24px) max(16px, env(safe-area-inset-right)) 32px max(16px, env(safe-area-inset-left));
+  padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left));
 }
 #library.open { display: block; }
-.libInner { max-width: 720px; margin: 0 auto; }
+/* The content column is plain; the dots show only beside it. */
+.libInner {
+  box-sizing: border-box; max-width: 768px; min-height: 100%; margin: 0 auto;
+  padding: calc(env(safe-area-inset-top) + 24px) 24px 32px; background: var(--stage);
+  box-shadow: 0 0 32px rgba(40, 30, 60, .06);
+}
 /* The main navigation: text tabs on a line, the open one underlined in purple. */
-.libNav { display: flex; gap: 28px; margin: 4px 0 20px; border-bottom: 1px solid var(--line); }
+.libNav { display: flex; gap: 32px; margin: 4px 0 20px; border-bottom: 1px solid var(--line); }
 .libNav button {
   position: relative; padding: 10px 0 12px; border: 0; background: transparent; cursor: pointer;
-  font-size: 16px; font-weight: 600; color: var(--muted);
+  font-size: 20px; font-weight: 600; color: var(--muted);
 }
 .libNav button.on { color: var(--cta); }
 .libNav button.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--cta); }
