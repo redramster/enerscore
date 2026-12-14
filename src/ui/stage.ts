@@ -9,12 +9,13 @@ import { isDoubleTap, isTap, type Tap } from '../tap';
 import { type Anchor, anchor, canvasRatio, clampZoom, fit, type Fit, nextView, nextZoom, pageSize, placeAxis, swipeDirection, zoomAbout, zoomLabel, zoomSteps } from '../view';
 import { $ } from './dom';
 
-export const ERASER_RADIUS = 2.5;   // mm
+/** Eraser radii for the sizes Small, Medium and Large, mm. */
+export const ERASER_RADII = [1.2, 2.5, 5] as const;
 /** Pointer samples closer than this to the last point are dropped, mm. */
 const MIN_STEP = 0.15;
 const PALM_MS = 500;
 
-export type Tool = { kind: 'pen'; width: number } | { kind: 'eraser' };
+export type Tool = { kind: 'pen'; width: number } | { kind: 'eraser'; radius: number };
 
 /** What the stage needs from the app. */
 export type StageHost = {
@@ -164,8 +165,6 @@ export class Stage {
         canvas.height = ph;
       }
     }
-    const d = ERASER_RADIUS * 2 * (this.w / PAGE_W);
-    this.eraserCursor.style.width = this.eraserCursor.style.height = `${d}px`;
     this.stale = false;
     this.host.zoomLabelChanged(this.zoomLabel());
     this.redraw();
@@ -496,7 +495,8 @@ export class Stage {
     const score = this.host.score()!;
     const page = score.pages[this.host.pageIndex()];
     const [lx, ly] = this.lastErase!;
-    const strokes = eraseAlong(page.strokes, lx, ly, px, py, ERASER_RADIUS);
+    const tool = this.host.tool();
+    const strokes = eraseAlong(page.strokes, lx, ly, px, py, tool.kind === 'eraser' ? tool.radius : ERASER_RADII[1]);
     this.lastErase = [px, py];
     if (strokes !== page.strokes) {
       page.strokes = strokes;
@@ -559,7 +559,9 @@ export class Stage {
 
   private moveEraserCursor(e: { clientX: number; clientY: number }): void {
     const r = this.pageEl.getBoundingClientRect();
-    const d = ERASER_RADIUS * 2 * (r.width / PAGE_W);
+    const tool = this.host.tool();
+    const d = (tool.kind === 'eraser' ? tool.radius : ERASER_RADII[1]) * 2 * (r.width / PAGE_W);
+    this.eraserCursor.style.width = this.eraserCursor.style.height = `${d}px`;
     this.eraserCursor.style.display = 'block';
     this.eraserCursor.style.transform = `translate(${e.clientX - r.left - d / 2}px, ${e.clientY - r.top - d / 2}px)`;
   }

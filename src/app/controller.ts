@@ -24,7 +24,7 @@ import type { Paper } from '../pdf';
 import { deliver, type DeliverEnv } from '../share';
 import { downloadBlob, pickFile, pickScoreFile } from '../storage/web';
 import { checkPdf, openPdf, pdfName, type PdfPages } from '../pdfdoc';
-import { Stage } from '../ui/stage';
+import { ERASER_RADII, Stage } from '../ui/stage';
 import { watchForUpdates } from '../ui/update';
 import { clamp } from '../util';
 import { createAuth } from './googleAuth';
@@ -86,6 +86,8 @@ export type AppView = {
   lineButtons: { line: number; x: number; y: number }[];
   toolKind: ToolKind;
   penIndex: number;
+  /** The eraser size: Small, Medium or Large. */
+  eraserIndex: number;
   canUndo: boolean;
   canRedo: boolean;
   zoomLabel: string;
@@ -109,6 +111,7 @@ export class AppController {
   private pageIndex = 0;
   private toolKind: ToolKind = 'pen';
   private penIndex = 1;
+  private eraserIndex = 1;
   private screen: AppView['screen'] = 'starting';
   private entries: Entry[] = [];
   private libraryTab: LibraryTab = 'scores';
@@ -197,6 +200,7 @@ export class AppController {
       lineButtons: s && !s.pdf && !this.fullScreen ? layout(s, this.pageIndex).systems.map((sys, line) => ({ line, x: sys.x0 - 7, y: (sys.top + sys.bottom) / 2 })) : [],
       toolKind: this.toolKind,
       penIndex: this.penIndex,
+      eraserIndex: this.eraserIndex,
       canUndo: this.history.canUndo,
       canRedo: this.history.canRedo,
       zoomLabel: this.zoomLabel,
@@ -220,7 +224,7 @@ export class AppController {
       pageIndex: () => this.pageIndex,
       pdf: () => (this.score?.pdf && this.pdfPages?.file === this.score.pdf.file ? this.pdfPages.pages : null),
       tool: () =>
-        this.toolKind === 'eraser' ? { kind: 'eraser' } : { kind: 'pen', width: PEN_WIDTHS[this.toolKind === 'chord' ? 1 : this.penIndex] },
+        this.toolKind === 'eraser' ? { kind: 'eraser', radius: ERASER_RADII[this.eraserIndex] } : { kind: 'pen', width: PEN_WIDTHS[this.toolKind === 'chord' ? 1 : this.penIndex] },
       strokeDone: drawn => {
         if (this.toolKind === 'chord') return this.letterStroke(drawn);
         this.history.exec(this.score!, penStroke(this.score!, this.pageIndex, drawn));
@@ -735,9 +739,10 @@ export class AppController {
     this.emit();
   }
 
-  setEraser(): void {
+  setEraser(index = this.eraserIndex): void {
     this.readLetterNow();
     this.toolKind = 'eraser';
+    this.eraserIndex = index;
     this.emit();
   }
 

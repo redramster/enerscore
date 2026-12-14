@@ -5,6 +5,7 @@ const pen = (width: number) => icon(<path strokeWidth={width} d="M4 16c3-9 5-9 7
 
 export const Icons = {
   pens: [pen(1.1), pen(2.3), pen(3.8)],
+  erasers: [3, 5.5, 8.5].map(r => icon(<circle cx="12" cy="12" r={r} strokeWidth={1.6} />)),
   transpose: icon(<path d="M7 20V5M3.5 8.5L7 5l3.5 3.5M17 4v15M13.5 15.5L17 19l3.5-3.5" />),
   expand: icon(<path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />),
   collapse: icon(<path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" />),
