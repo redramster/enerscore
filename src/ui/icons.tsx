@@ -24,6 +24,7 @@ export const Icons = {
   redo: icon(<><path d="M16 5l5 5-5 5" /><path d="M21 10H10a5 5 0 0 0 0 10h3" /></>),
   prev: icon(<path d="M15 5l-7 7 7 7" />),
   next: icon(<path d="M9 5l7 7-7 7" />),
+  grip: icon(<>{[7, 12, 17].flatMap(y => [9.5, 14.5].map(x => <circle key={`${x}-${y}`} cx={x} cy={y} r="1.5" fill="currentColor" stroke="none" />))}</>),
   /** Previous and next piece: a bar and a triangle, as on a music player. */
   prevPiece: icon(<><path d="M6.5 5.5v13" /><path d="M18 6.5v11l-8.5-5.5z" /></>),
   nextPiece: icon(<><path d="M17.5 5.5v13" /><path d="M6 6.5v11l8.5-5.5z" /></>),

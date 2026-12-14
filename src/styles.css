@@ -41,12 +41,17 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
   overflow-x: auto; overflow-y: hidden; touch-action: pan-x; scrollbar-width: none;
 }
 #toolbar::-webkit-scrollbar { display: none; }
+/* The tool bar floats over the page like the full screen controller; its grip moves it. */
 #bottombar {
-  flex: none; height: calc(var(--bar-h) + env(safe-area-inset-bottom));
-  padding: 0 max(6px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(6px, env(safe-area-inset-left));
-  display: flex; align-items: center; justify-content: center; gap: 6px;
-  background: var(--panel); border-top: 1px solid var(--line);
+  position: absolute; z-index: 30; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  display: flex; align-items: center; gap: 2px; padding: 4px 4px 4px 0;
+  border: 1px solid var(--line); border-radius: 6px; color: var(--cta);
+  background: rgba(255, 255, 255, .55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); box-shadow: 0 4px 16px rgba(40, 30, 60, .06);
 }
+#bottombar .tb:hover { background: var(--select-bg); }
+.toolsGrip { flex: none; width: 24px; height: 44px; display: grid; place-items: center; color: var(--muted); cursor: grab; touch-action: none; }
+.toolsGrip:active { cursor: grabbing; }
+.toolsGrip svg { width: 20px; height: 20px; }
 .tb {
   flex: none; min-width: 44px; height: 44px; padding: 0 10px;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
@@ -338,7 +343,7 @@ input.invalid { border-color: #c0392b; }
 .fullNav svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .exitFull svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .toast {
-  position: fixed; z-index: 40; bottom: calc(72px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+  position: fixed; z-index: 40; bottom: calc(84px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
   max-width: calc(100vw - 32px); padding: 8px 16px; border-radius: 6px; background: rgba(31,31,29,.88); color: #fff; font-size: 14px; text-align: center;
   pointer-events: none;
 }
