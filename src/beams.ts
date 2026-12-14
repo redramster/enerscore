@@ -11,8 +11,16 @@ import { pointsOf, toSegment } from './shape';
 import { STEM_WIDTH } from './stems';
 
 const BEAM_WIDTH = 0.5 * S;
-/** How far each end of the drawn line may be from a stem tip. */
-const REACH = 0.75 * S;
+/**
+ * How far an end of the drawn line may be from a stem: across it, past its tip, and
+ * along it toward the note head. A quick stroke often overshoots the tip or starts or
+ * ends a little down the stem.
+ */
+const ACROSS = 0.6 * S;
+const PAST_TIP = 0.75 * S;
+const TOWARD_HEAD = 1.5 * S;
+/** Each end is looked for in this part of the stroke, so a hook at the end does not count. PAST_TIP also limits how far the line may run on sideways past the outer stems. */
+const END_PART = 0.35;
 const MIN_LENGTH = 2 * S;
 /** Each added beam sits this much nearer the note heads: a beam and a quarter space of gap. */
 const BEAM_STEP = 0.75 * S;
@@ -34,40 +42,66 @@ function same(a: Stroke, b: Stroke): boolean {
   return a.width === b.width && a.points.length === b.points.length && a.points.every((v, i) => Math.abs(v - b.points[i]) <= SAME);
 }
 
-/** The stem whose tip is closest to p, within reach. */
-function stemNear(stems: Stem[], x: number, y: number): Stem | null {
-  let best: Stem | null = null;
-  let bestD = REACH;
-  for (const s of stems) {
-    const d = Math.hypot(s.x - x, s.tipY - y);
-    if (d <= bestD) {
-      best = s;
-      bestD = d;
+type Point = { x: number; y: number };
+
+/**
+ * The stem that some point of pts[from..to] reaches, and that point: the stem nearest
+ * to a point within reach of its tip end.
+ */
+function stemAtEnd(stems: Stem[], pts: Point[], from: number, to: number): { stem: Stem; at: number } | null {
+  let best: { stem: Stem; at: number } | null = null;
+  let bestScore = Infinity;
+  for (let i = from; i <= to; i++) {
+    const p = pts[i];
+    for (const stem of stems) {
+      const across = Math.abs(p.x - stem.x);
+      const towardHead = (p.y - stem.tipY) * (stem.up ? 1 : -1);
+      if (across > ACROSS || towardHead < -PAST_TIP || towardHead > TOWARD_HEAD) continue;
+      const score = across + Math.abs(towardHead) / 2;
+      if (score < bestScore) {
+        best = { stem, at: i };
+        bestScore = score;
+      }
     }
   }
   return best;
 }
 
-/**
- * The beam that a drawn line stands for, or null to keep the line as drawn. The line is
- * straight, no steeper than 45 degrees, and runs from one stem tip to another. The beam
- * lies inside the stems' length: below the tips of up stems, above the tips of down stems.
- */
+/** The index of the point where the stroke has gone part of its length. */
+function indexAt(pts: Point[], part: number): number {
+  const steps = pts.slice(1).map((p, i) => Math.hypot(p.x - pts[i].x, p.y - pts[i].y));
+  const goal = part * steps.reduce((sum, d) => sum + d, 0);
+  let gone = 0;
+  for (let i = 0; i < steps.length; i++) {
+    gone += steps[i];
+    if (gone >= goal) return i + 1;
+  }
+  return pts.length - 1;
+}
+
 export function beamFor(line: Stroke, pageStrokes: Stroke[]): Stroke | null {
   const pts = pointsOf(line);
   if (pts.length < 2) return null;
-  const a = pts[0];
-  const b = pts[pts.length - 1];
-  const length = Math.hypot(b.x - a.x, b.y - a.y);
-  if (length < MIN_LENGTH || Math.abs(b.y - a.y) > Math.abs(b.x - a.x)) return null;
-  const bend = Math.max(...pts.map(p => Math.abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / length));
-  if (bend > Math.max(0.6, 0.08 * length)) return null;
-
   const stems = placedStems(pageStrokes);
-  const s1 = stemNear(stems, a.x, a.y);
-  const s2 = stemNear(stems, b.x, b.y);
-  if (!s1 || !s2 || s1.index === s2.index) return null;
-  const [left, right] = s1.x <= s2.x ? [s1, s2] : [s2, s1];
+  if (stems.length < 2) return null;
+  const first = stemAtEnd(stems, pts, 0, indexAt(pts, END_PART));
+  const last = stemAtEnd(stems, pts, indexAt(pts, 1 - END_PART), pts.length - 1);
+  if (!first || !last || first.stem.index === last.stem.index || first.at >= last.at) return null;
+
+  const [left, right] = first.stem.x <= last.stem.x ? [first.stem, last.stem] : [last.stem, first.stem];
+  const length = Math.hypot(right.x - left.x, right.tipY - left.tipY);
+  if (length < MIN_LENGTH || Math.abs(right.tipY - left.tipY) > right.x - left.x) return null;
+
+  // Straight enough between the two ends found; a hook past them does not count.
+  const a = pts[first.at];
+  const b = pts[last.at];
+  const chord = Math.hypot(b.x - a.x, b.y - a.y);
+  if (chord === 0) return null;
+  const between = pts.slice(first.at, last.at + 1);
+  const bend = Math.max(...between.map(p => Math.abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / chord));
+  if (bend > Math.max(1, 0.15 * chord)) return null;
+  // A line that runs on well past the outer stems is something else.
+  if (pts.some(p => p.x < left.x - PAST_TIP || p.x > right.x + PAST_TIP)) return null;
   return beamLine(left, right, 0);
 }
 

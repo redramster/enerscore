@@ -61,6 +61,27 @@ describe('beamFor', () => {
     expect(beamFor(line(b.x, b.y, a.x, a.y), page)).toEqual(beamFor(line(a.x, a.y, b.x, b.y), page));
   });
 
+  it('takes a natural stroke: past the tip, sagging, and with a hook up the stem at the end', () => {
+    const down = [...note(100, Y - 3, false), ...note(108, Y - 1, false)];
+    const c = tip(down[1]);
+    const d = tip(down[3]);
+    const pts: number[] = [];
+    // Starts 0.8 mm past the first tip, sags 0.7 mm, reaches the second stem, then hooks 2 mm up it.
+    for (let i = 0; i <= 20; i++) {
+      const t = i / 20;
+      pts.push(c.x + 0.2 + (d.x - 0.3 - c.x - 0.2) * t, c.y + 0.8 + (d.y + 0.3 - c.y - 0.8) * t + 0.7 * Math.sin(t * Math.PI));
+    }
+    for (let i = 1; i <= 4; i++) pts.push(d.x - 0.3 + 0.05 * i, d.y + 0.3 - 0.6 * i);
+    const beam = beamFor({ width: 0.6, points: pts }, down)!;
+    expect(beam).not.toBeNull();
+    expect(beam.points[1] + beam.width / 2).toBeCloseTo(c.y, 5);
+    expect(beam.points[3] + beam.width / 2).toBeCloseTo(d.y, 5);
+  });
+
+  it('takes a stroke that starts a little along the stem, toward the head', () => {
+    expect(beamFor(line(a.x + 0.4, a.y + 2, b.x, b.y - 0.3, 0.5), page)).not.toBeNull();
+  });
+
   it('leaves a line that misses a tip, a slur between the tips, and a line to the same stem', () => {
     expect(beamFor(line(a.x, a.y, b.x + 4, b.y), page)).toBeNull();
     expect(beamFor(line(a.x, a.y + 5, b.x, b.y + 5), page)).toBeNull();
