@@ -140,10 +140,20 @@ input.invalid { border-color: #c0392b; }
 }
 #library.open { display: block; }
 .libInner { max-width: 720px; margin: 0 auto; }
-.libHead { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
-.libTabs button { font-size: 16px; font-weight: 600; }
-.libHead h1 { flex: 1; margin: 0; font-size: 28px; font-weight: 600; }
-.libHead .btn { flex: none; }
+/* The main navigation: text tabs on a line, the open one underlined in purple. */
+.libNav { display: flex; gap: 28px; margin: 4px 0 20px; border-bottom: 1px solid var(--line); }
+.libNav button {
+  position: relative; padding: 10px 0 12px; border: 0; background: transparent; cursor: pointer;
+  font-size: 16px; font-weight: 600; color: var(--muted);
+}
+.libNav button.on { color: var(--cta); }
+.libNav button.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; border-radius: 3px 3px 0 0; background: var(--cta); }
+/* Search and the buttons of the tab, on one line. */
+.libTools { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.libTools .libSearch { flex: 1; min-width: 0; width: auto; height: 46px; margin: 0; }
+.libTools .spacer { flex: 1; }
+.libTools .btn { flex: none; }
+.listTitle { margin: 0 0 12px; font-size: 22px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #libList { background: var(--panel); border-radius: 14px; overflow: hidden; }
 #libList:empty { display: none; }
 .row { display: flex; align-items: center; gap: 8px; padding-right: 6px; }
@@ -158,12 +168,11 @@ input.invalid { border-color: #c0392b; }
 .rowState { flex: none; font-size: 13px; font-weight: 500; color: var(--muted); }
 .rowState.never, .rowState.stale { color: #b4561f; }
 .rowMore { font-size: 22px; line-height: 1; }
-.libTabs { margin: 0 0 20px; max-width: 360px; }
 .libSearch {
   width: 100%; height: 42px; margin-bottom: 12px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px;
   background: var(--panel); font: inherit; font-size: 16px;
 }
-.libHead .rowMore { flex: none; }
+.libTools .rowMore { flex: none; }
 .dragHandle { flex: none; margin-left: 6px; font-size: 22px; color: var(--muted); cursor: grab; touch-action: none; }
 #libList.dragging .row { transition: transform .15s ease; position: relative; }
 #libList.dragging .row.lifted { transition: none; z-index: 1; background: var(--panel); box-shadow: 0 6px 18px rgba(0,0,0,.14); }

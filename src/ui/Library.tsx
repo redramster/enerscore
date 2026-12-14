@@ -34,7 +34,7 @@ export function Library() {
           <p className="notice warn">The Google access has ended. Tap your account to reconnect and sync.</p>
         ) : null}
 
-        <div className="segmented libTabs" role="tablist" aria-label="Show">
+        <nav className="libNav" role="tablist" aria-label="Show">
           {(['scores', 'pdfs', 'playlists'] as const).map(tab => (
             <button
               key={tab}
@@ -47,7 +47,7 @@ export function Library() {
               {TAB_NAMES[tab]}
             </button>
           ))}
-        </div>
+        </nav>
 
         {view.libraryTab === 'scores' ? (
           <Scores cloud={cloud} pdfs={false} />
@@ -112,8 +112,8 @@ function Scores({ cloud, pdfs }: { cloud: boolean; pdfs: boolean }) {
   const shown = all.filter(e => matchesSearch(e.name, search));
   return (
     <>
-      <div className="libHead">
-        <h1>{pdfs ? 'PDFs' : 'Scores'}</h1>
+      <div className="libTools">
+        {all.length > 0 ? <SearchBox value={search} onChange={setSearch} placeholder={pdfs ? 'Search PDFs' : 'Search scores'} /> : <span className="spacer" />}
         {pdfs ? (
           <button type="button" className="btn primary" onClick={() => void app.importPdf()}>Import PDF…</button>
         ) : (
@@ -123,7 +123,6 @@ function Scores({ cloud, pdfs }: { cloud: boolean; pdfs: boolean }) {
           </>
         )}
       </div>
-      {all.length > 0 && <SearchBox value={search} onChange={setSearch} placeholder={pdfs ? 'Search PDFs' : 'Search scores'} />}
       {shown.length > 0 && (
         <div id="libList">
           {shown.map(entry => (
@@ -149,8 +148,8 @@ function Playlists() {
   const [view, app] = useApp();
   return (
     <>
-      <div className="libHead">
-        <h1>Playlists</h1>
+      <div className="libTools">
+        <span className="spacer" />
         <button type="button" className="btn primary" onClick={() => app.openDialog({ kind: 'playlistName', playlist: null })}>New playlist</button>
       </div>
       {view.playlists.length > 0 ? (
@@ -211,13 +210,13 @@ function PlaylistView({ list, cloud }: { list: Playlist; cloud: boolean }) {
 
   return (
     <>
-      <div className="libHead">
-        <h1>{list.name}</h1>
+      <h2 className="listTitle">{list.name}</h2>
+      <div className="libTools">
+        {items.length > 0 ? <SearchBox value={search} onChange={setSearch} /> : <span className="spacer" />}
         <button type="button" className="tb rowMore" aria-label={`More actions for ${list.name}`} onClick={() => app.openDialog({ kind: 'playlistMenu', playlist: list })}>
           ⋯
         </button>
       </div>
-      {items.length > 0 && <SearchBox value={search} onChange={setSearch} />}
       {items.length > 0 ? (
         <div id="libList" className={drag ? 'dragging' : undefined}>
           {items.map((entry, k) => (searching && !matchesSearch(entry.name, search) ? null : (
