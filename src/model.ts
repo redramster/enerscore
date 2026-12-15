@@ -26,11 +26,14 @@ export type BarOptions = { repeatStart?: boolean; repeatEnd?: boolean; volta?: n
 export type LineOptions = { bars?: number; time?: string; key?: number; bar?: BarOptions[] };
 /** A five-line staff found on a PDF page, in page units: its top line, the gap between its lines, and its ends. */
 export type PdfStaff = { top: number; space: number; x0: number; x1: number };
+/** A text typed on the page: the top left of its first line, its font size, and its lines. */
+export type PageText = { x: number; y: number; size: number; text: string };
 /**
  * lines[i] holds the options of line i of the page. staves: on a PDF page, the staffs
  * found on it; missing until the page is first looked at, empty when it has none.
+ * texts: the typed texts, in the order they are drawn.
  */
-export type Page = { strokes: Stroke[]; lines?: (LineOptions | null)[]; staves?: PdfStaff[] };
+export type Page = { strokes: Stroke[]; lines?: (LineOptions | null)[]; staves?: PdfStaff[]; texts?: PageText[] };
 export type Score = {
   version: 1;
   name: string;
@@ -69,7 +72,8 @@ export function serializeScore(score: Score, pdfData?: Uint8Array): string {
       const lines = cleanLines(p.lines);
       const strokes = p.strokes.map(s => ({ width: s.width, points: s.points.map(round) }));
       const staves = p.staves?.map(st => ({ top: round(st.top), space: round(st.space), x0: round(st.x0), x1: round(st.x1) }));
-      return { strokes, ...(lines ? { lines } : {}), ...(staves ? { staves } : {}) };
+      const texts = p.texts?.length ? p.texts.map(t => ({ x: round(t.x), y: round(t.y), size: t.size, text: t.text })) : undefined;
+      return { strokes, ...(lines ? { lines } : {}), ...(staves ? { staves } : {}), ...(texts ? { texts } : {}) };
     }),
     ...(score.pdf
       ? { pdf: { file: score.pdf.file, ...(score.pdf.tools === false ? { tools: false as const } : {}), ...(pdfData ? { data: toBase64(pdfData) } : {}) } }
@@ -138,12 +142,17 @@ export function parseScore(text: string): Score {
         .map((s: any): Stroke => ({ width: Number(s.width) > 0 ? Number(s.width) : DEFAULT_PEN_WIDTH, points: s.points.slice() }));
       const lines = cleanLines(p && Array.isArray(p.lines) ? p.lines.map(readLine) : undefined);
       const staves = Array.isArray(p?.staves) ? p.staves.filter(isStaff).map((st: PdfStaff) => ({ top: st.top, space: st.space, x0: st.x0, x1: st.x1 })) : undefined;
-      return { strokes, ...(lines ? { lines } : {}), ...(staves ? { staves } : {}) };
+      const texts = Array.isArray(p?.texts) ? p.texts.filter(isText).map((t: PageText) => ({ x: t.x, y: t.y, size: t.size, text: t.text })) : [];
+      return { strokes, ...(lines ? { lines } : {}), ...(staves ? { staves } : {}), ...(texts.length ? { texts } : {}) };
     }),
     ...(typeof data.pdf?.file === 'string' && data.pdf.file
       ? { pdf: { file: data.pdf.file, ...(data.pdf.tools === false ? { tools: false as const } : {}) } }
       : {}),
   };
+}
+
+function isText(t: any): t is PageText {
+  return !!t && [t.x, t.y, t.size].every(Number.isFinite) && t.size > 0 && typeof t.text === 'string' && t.text.trim() !== '';
 }
 
 function isStaff(s: any): s is PdfStaff {

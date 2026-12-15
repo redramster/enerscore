@@ -19,7 +19,9 @@ import { handDrawnStrokes, handDrawnText, scoreKey, transposeReport } from '../t
 import { keyName, type Interval } from '../pitch';
 import { chordStrokes, findChordAt, nextSuffix, placedChords, setAccidental, setBass, setSuffix, type Accidental, type Bass, type PlacedChord } from '../chords';
 import { readLetter } from '../letters';
-import type { Stroke } from '../model';
+import type { PageText, Stroke } from '../model';
+import { DEFAULT_TEXT_SIZE_INDEX, moveText, putText, textAt, TEXT_LINE, TEXT_SIZES } from '../texts';
+import { measureLine, TextField } from '../ui/textField';
 import type { Paper } from '../pdf';
 import { deliver, type DeliverEnv } from '../share';
 import { downloadBlob, pickFiles, pickScoreFile } from '../storage/web';
@@ -51,8 +53,8 @@ export type Dialog =
   | { kind: 'lineOptions'; page: number; line: number; options: LineOptions; defaultBars: number }
   | { kind: 'transpose'; key: number; handDrawn: number };
 
-/** The chords tool draws letters that become chord names. */
-export type ToolKind = 'pen' | 'eraser' | 'chord';
+/** The chords tool draws letters that become chord names. The text tool places typed text. */
+export type ToolKind = 'pen' | 'eraser' | 'chord' | 'text';
 
 /** How long a notice stays on screen. */
 const NOTICE_MS = 6000;
@@ -142,6 +144,17 @@ export class AppController {
    * far. A note snaps to a line or space when dropped; a chord name lands where it is.
    */
   private picked: { page: number; before: Stroke[]; note: NoteParts | null; places: number[]; dx: number; dy: number } | null = null;
+  /**
+   * The text being typed in the text field: where, at what size, and the page's texts
+   * before. at: its place in the page's list when it was there before, or null for a
+   * new text. While it is typed, the text is out of the list, so the canvas does not
+   * draw it under the field.
+   */
+  private typing: { page: number; at: number | null; x: number; y: number; size: number; before: PageText[] } | null = null;
+  /** A typed text being dragged with the text tool: the page's texts before. */
+  private textDrag: { page: number; before: PageText[] } | null = null;
+  private textSizeIndex = DEFAULT_TEXT_SIZE_INDEX;
+  private textField: TextField | null = null;
   /** The strokes of the letter being written with the chords tool. */
   private letter: { page: number; commands: Command[]; strokes: Stroke[]; timer: number } | null = null;
   private readonly history = new History();
@@ -229,7 +242,11 @@ export class AppController {
       pageIndex: () => this.pageIndex,
       pdf: () => (this.score?.pdf && this.pdfPages?.file === this.score.pdf.file ? this.pdfPages.pages : null),
       tool: () =>
-        this.toolKind === 'eraser' ? { kind: 'eraser', radius: ERASER_RADII[this.eraserIndex] } : { kind: 'pen', width: PEN_WIDTHS[this.toolKind === 'chord' ? 1 : this.penIndex] },
+        this.toolKind === 'eraser'
+          ? { kind: 'eraser', radius: ERASER_RADII[this.eraserIndex] }
+          : this.toolKind === 'text'
+            ? { kind: 'text' }
+            : { kind: 'pen', width: PEN_WIDTHS[this.toolKind === 'chord' ? 1 : this.penIndex] },
       strokeDone: drawn => {
         if (this.toolKind === 'chord') return this.letterStroke(drawn);
         this.history.exec(this.score!, penStroke(this.score!, this.pageIndex, drawn));
@@ -251,6 +268,15 @@ export class AppController {
       dropPicked: () => this.dropPicked(),
       cancelPicked: () => this.cancelPicked(),
       swipePage: direction => this.showPage(this.pageIndex + (direction === 'next' ? 1 : -1)),
+      textAt: (x, y) => textAt(this.score?.pages[this.pageIndex].texts, x, y, measureLine),
+      textTapped: (x, y, at, double) => {
+        if (at === null) this.startText(x, y);
+        else if (double) this.editText(at);
+      },
+      dragText: (at, dx, dy) => this.dragText(at, dx, dy),
+      dropText: () => this.dropText(),
+      cancelTextDrag: () => this.cancelTextDrag(),
+      closeText: () => this.closeText(),
       titleDoubleTapped: firstTapMarked => {
         if (this.score && firstTapMarked && this.note && this.history.discard(this.score, this.note.command)) {
           this.note = null;
@@ -259,6 +285,10 @@ export class AppController {
         }
         this.showRename(null);
       },
+    });
+    this.textField = new TextField(document.getElementById('page')!, {
+      sizePicked: index => this.setTextSize(index),
+      left: () => this.closeText(),
     });
     // Without this, iPad Safari scrolls or zooms the page under the pen.
     // When the browser leaves full screen by itself (Esc on a computer), the bars come back too.
@@ -404,7 +434,7 @@ export class AppController {
     const s = this.score;
     const what = this.pickable(x, y);
     if (!s || !what) return false;
-    this.readLetterNow();
+    this.finishWriting();
     this.picked = { page: this.pageIndex, before: s.pages[this.pageIndex].strokes, ...what, dx: 0, dy: 0 };
     this.note = null;
     return true;
@@ -437,6 +467,96 @@ export class AppController {
     if (p && this.score) this.score.pages[p.page].strokes = p.before;
   }
 
+  // ---------------------------------------------------------------- typed text
+
+  setTextTool(): void {
+    this.finishWriting();
+    this.toolKind = 'text';
+    this.stage?.hideEraserCursor();
+    this.emit();
+  }
+
+  /** Opens an empty text field at (x, y). Nothing is placed until a letter is typed. */
+  private startText(x: number, y: number): void {
+    const s = this.score;
+    if (!s) return;
+    const size = TEXT_SIZES[this.textSizeIndex];
+    // The tap is the middle of the first line.
+    const top = y - (size * TEXT_LINE) / 2;
+    this.typing = { page: this.pageIndex, at: null, x, y: top, size, before: s.pages[this.pageIndex].texts ?? [] };
+    this.textField?.open(x, top, size, '');
+  }
+
+  /** Opens the field on a placed text, to change it. */
+  private editText(at: number): void {
+    const s = this.score;
+    const before = s?.pages[this.pageIndex].texts ?? [];
+    const t = before[at];
+    if (!s || !t) return;
+    s.pages[this.pageIndex].texts = before.filter((_, i) => i !== at);
+    this.typing = { page: this.pageIndex, at, x: t.x, y: t.y, size: t.size, before };
+    this.stage?.redrawInk();
+    this.textField?.open(t.x, t.y, t.size, t.text);
+  }
+
+  /** The size picked in the text field: for this text and the next ones. */
+  private setTextSize(index: number): void {
+    this.textSizeIndex = index;
+    if (this.typing) this.typing.size = TEXT_SIZES[index];
+    this.textField?.setSize(TEXT_SIZES[index]);
+  }
+
+  /**
+   * Closes the text field. A text with letters is placed, or changed, as one undo step.
+   * A new text with no letters leaves nothing, and a text whose letters were all
+   * deleted is taken out. True when a field was open.
+   */
+  private closeText(): boolean {
+    const t = this.typing;
+    if (!t) return false;
+    this.typing = null;
+    const typed = this.textField?.text ?? '';
+    this.textField?.close();
+    const s = this.score;
+    if (!s || !s.pages[t.page]) return true;
+    const page = s.pages[t.page];
+    const after = putText(page.texts ?? [], t.at, { x: t.x, y: t.y, size: t.size, text: typed });
+    if (t.before.length) page.texts = t.before;
+    else delete page.texts;
+    if (JSON.stringify(after) !== JSON.stringify(t.before)) {
+      this.history.exec(s, { type: 'texts', page: t.page, before: t.before.slice(), after });
+      this.changed();
+    }
+    this.stage?.redrawInk();
+    return true;
+  }
+
+  private dragText(at: number, dx: number, dy: number): void {
+    const s = this.score;
+    if (!s) return;
+    this.textDrag ??= { page: this.pageIndex, before: s.pages[this.pageIndex].texts ?? [] };
+    s.pages[this.textDrag.page].texts = moveText(this.textDrag.before, at, dx, dy);
+  }
+
+  /** A dragged text lands where it is. One undo puts it back. */
+  private dropText(): void {
+    const d = this.textDrag;
+    this.textDrag = null;
+    const s = this.score;
+    if (!d || !s) return;
+    const after = s.pages[d.page].texts ?? [];
+    s.pages[d.page].texts = d.before;
+    if (after === d.before) return;
+    this.history.exec(s, { type: 'texts', page: d.page, before: d.before.slice(), after });
+    this.changed();
+  }
+
+  private cancelTextDrag(): void {
+    const d = this.textDrag;
+    this.textDrag = null;
+    if (d && this.score) this.score.pages[d.page].texts = d.before;
+  }
+
   // ---------------------------------------------------------------- chords
 
   /** A stroke of a letter. Strokes that follow quickly and nearby belong to the same letter. */
@@ -444,7 +564,7 @@ export class AppController {
     const s = this.score!;
     const page = this.pageIndex;
     const p = this.letter;
-    if (p && (p.page !== page || !nearLetter(p.strokes, drawn))) this.readLetterNow();
+    if (p && (p.page !== page || !nearLetter(p.strokes, drawn))) this.finishWriting();
     const command: Command = { type: 'addStroke', page, stroke: drawn };
     this.history.exec(s, command);
     const pending = this.letter ?? { page, commands: [], strokes: [], timer: 0 };
@@ -454,6 +574,12 @@ export class AppController {
     pending.timer = window.setTimeout(() => this.readLetterNow(), LETTER_PAUSE_MS);
     this.letter = pending;
     this.changed();
+  }
+
+  /** Finishes what is being written: the text in the text field, and the letter written with the chords tool. */
+  private finishWriting(): void {
+    this.closeText();
+    this.readLetterNow();
   }
 
   /** Reads the letter being written. A letter A to G becomes a typed chord, as one undo step. */
@@ -474,7 +600,7 @@ export class AppController {
 
   /** A tap on a chord's letter changes major, minor, seventh, minor seventh. A tap on the part after the letter opens the variations. */
   private chordTapped(x: number, y: number): void {
-    this.readLetterNow();
+    this.finishWriting();
     const s = this.score!;
     const page = this.pageIndex;
     const strokes = s.pages[page].strokes;
@@ -534,7 +660,7 @@ export class AppController {
   openLineOptions(line: number): void {
     const s = this.score;
     if (!s) return;
-    this.readLetterNow();
+    this.finishWriting();
     const options = s.pages[this.pageIndex].lines?.[line] ?? {};
     this.openDialog({ kind: 'lineOptions', page: this.pageIndex, line, options, defaultBars: s.barsPerLine });
   }
@@ -558,7 +684,7 @@ export class AppController {
 
   openTranspose(): void {
     if (!this.score || this.score.pdf) return;
-    this.readLetterNow();
+    this.finishWriting();
     this.stage?.finishInput();
     this.openDialog({ kind: 'transpose', key: scoreKey(this.score), handDrawn: handDrawnStrokes(this.score) });
   }
@@ -592,7 +718,7 @@ export class AppController {
   /** Hides the bars and shows the whole page; a swipe turns the page. The browser goes full screen where it can. */
   enterFullScreen(): void {
     if (!this.score || this.fullScreen) return;
-    this.readLetterNow();
+    this.finishWriting();
     this.fullScreen = true;
     this.stage?.setReading(true);
     this.emit();
@@ -632,7 +758,7 @@ export class AppController {
     const target = direction === 'next' ? at?.place.next : at?.place.prev;
     if (!target) return;
     this.stage?.finishInput();
-    this.readLetterNow();
+    this.finishWriting();
     await this.saver.flush();
     const stored = await loadScore(target.id);
     if (!stored) return this.showNotice('The browser cannot read this score.');
@@ -652,13 +778,14 @@ export class AppController {
   }
 
   setChordTool(): void {
+    this.finishWriting();
     this.toolKind = 'chord';
     this.stage?.hideEraserCursor();
     this.emit();
   }
 
   private openScore(id: string, next: Score): void {
-    this.readLetterNow();
+    this.finishWriting();
     this.note = null;
     this.score = next;
     this.currentId = id;
@@ -794,7 +921,7 @@ export class AppController {
   showPage(index: number): void {
     if (!this.score) return;
     this.stage?.finishInput();
-    this.readLetterNow();
+    this.finishWriting();
     const next = clamp(index, 0, this.score.pages.length - 1);
     if (next !== this.pageIndex) this.stage?.scrollToTop();   // a new page starts at its top
     this.pageIndex = next;
@@ -804,7 +931,7 @@ export class AppController {
   }
 
   setPen(index: number): void {
-    this.readLetterNow();
+    this.finishWriting();
     this.toolKind = 'pen';
     this.penIndex = index;
     this.stage?.hideEraserCursor();
@@ -812,7 +939,7 @@ export class AppController {
   }
 
   setEraser(index = this.eraserIndex): void {
-    this.readLetterNow();
+    this.finishWriting();
     this.toolKind = 'eraser';
     this.eraserIndex = index;
     this.emit();
@@ -825,7 +952,7 @@ export class AppController {
   undo(): void {
     if (!this.score) return;
     this.stage?.finishInput();
-    this.readLetterNow();
+    this.finishWriting();
     const command = this.history.undo(this.score);
     if (!command) return;
     this.changed();
@@ -835,7 +962,7 @@ export class AppController {
   redo(): void {
     if (!this.score) return;
     this.stage?.finishInput();
-    this.readLetterNow();
+    this.finishWriting();
     const command = this.history.redo(this.score);
     if (!command) return;
     this.changed();
@@ -962,7 +1089,7 @@ export class AppController {
   async showLibrary(): Promise<void> {
     this.exitFullScreen();
     this.stage?.finishInput();
-    this.readLetterNow();
+    this.finishWriting();
     await this.saver.flush();
     this.score = null;
     this.currentId = null;

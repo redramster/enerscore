@@ -46,8 +46,8 @@ export type TextPainterFactory = (doc: jsPDF, t: PageTransform) => TextPainter;
 
 /** Text in a standard PDF font. It covers Latin letters only. */
 export const plainText: TextPainterFactory = (doc, { s, ox, oy }) => t => {
-  doc.setFont('times', t.bold ? 'bold' : 'normal');
-  doc.setTextColor(STAFF_COLOR);
+  doc.setFont(t.font ? 'helvetica' : 'times', t.bold ? 'bold' : 'normal');
+  doc.setTextColor(t.color ?? STAFF_COLOR);
   let size = t.size * s;                           // mm
   const mmToPt = 72 / 25.4;
   doc.setFontSize(size * mmToPt);
@@ -56,7 +56,7 @@ export const plainText: TextPainterFactory = (doc, { s, ox, oy }) => t => {
     size *= (t.maxWidth * s) / width;
     doc.setFontSize(size * mmToPt);
   }
-  doc.text(t.text, ox + t.x * s, oy + t.y * s, { align: 'center' });
+  doc.text(t.text, ox + t.x * s, oy + t.y * s, { align: t.align ?? 'center' });
 };
 
 /**
@@ -68,7 +68,7 @@ export const browserText: TextPainterFactory = (doc, { s, ox, oy }) => (t: TextL
   const PX_PER_MM = 16;
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d')!;
-  const font = (size: number) => `${t.bold ? '600 ' : ''}${(size * PX_PER_MM).toFixed(2)}px ${TITLE_FONT}`;
+  const font = (size: number) => `${t.bold ? '600 ' : ''}${(size * PX_PER_MM).toFixed(2)}px ${t.font ?? TITLE_FONT}`;
   ctx.font = font(t.size);
   let size = t.size;
   const natural = ctx.measureText(t.text).width / PX_PER_MM;
@@ -82,11 +82,13 @@ export const browserText: TextPainterFactory = (doc, { s, ox, oy }) => (t: TextL
   canvas.width = Math.ceil(width * PX_PER_MM);
   canvas.height = Math.ceil((ascent + descent) * PX_PER_MM);
   ctx.font = font(size);                             // a resized canvas forgets its font
-  ctx.fillStyle = STAFF_COLOR;
+  ctx.fillStyle = t.color ?? STAFF_COLOR;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   ctx.fillText(t.text, canvas.width / 2, ascent * PX_PER_MM);
-  doc.addImage(canvas, 'PNG', ox + (t.x - width / 2) * s, oy + (t.y - ascent) * s, width * s, (ascent + descent) * s, undefined, 'FAST');
+  // The picture has room of size * 0.2 at each side of the text.
+  const left = t.align === 'left' ? t.x - size * 0.2 : t.x - width / 2;
+  doc.addImage(canvas, 'PNG', ox + left * s, oy + (t.y - ascent) * s, width * s, (ascent + descent) * s, undefined, 'FAST');
 };
 
 /** A picture of an imported PDF page (a JPEG data URL) and where it sits on the A4 page, mm. */

@@ -81,6 +81,24 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
 }
 #page canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 #ink { cursor: crosshair; }
+/* The field of the text tool, on the page at the text's place. --mm: CSS pixels per mm of the page. */
+.textField { position: absolute; z-index: 5; }
+.textInput {
+  display: block; min-width: .6em; min-height: 1.25em; padding: 0; margin: 0;
+  white-space: pre; text-align: left; word-break: normal;
+  outline: 1.5px dashed var(--select-line); outline-offset: 4px; border-radius: 1px;
+  background: rgba(255,255,255,.75); caret-color: var(--select-ink); cursor: text;
+  -webkit-user-select: text; user-select: text; touch-action: manipulation;
+}
+.textSizes {
+  position: absolute; left: -6px; bottom: calc(100% + 10px); display: flex; gap: 2px; padding: 3px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 2px 10px rgba(0,0,0,.12);
+}
+.textSize { width: 36px; height: 34px; border: 0; border-radius: 4px; background: transparent; font-weight: 600; line-height: 1; cursor: pointer; }
+.textSize.s0 { font-size: 12px; }
+.textSize.s1 { font-size: 16px; }
+.textSize.s2 { font-size: 21px; }
+.textSize.on { background: var(--select-bg); color: var(--select-ink); box-shadow: inset 0 0 0 1px var(--select-line); }
 #ink.erasing { cursor: none; }
 #eraserCursor {
   position: absolute; left: 0; top: 0; border: 1.5px solid rgba(0,0,0,.55); background: rgba(255,255,255,.5);
@@ -282,8 +300,8 @@ input.invalid { border-color: #c0392b; }
 .penMenu button:hover { background: #f1f0ec; }
 .penMenu button.on { background: var(--select-bg); color: var(--select-ink); font-weight: 600; }
 .penMenu button svg { width: 24px; height: 24px; flex: none; fill: none; stroke: currentColor; stroke-linecap: round; }
-.chordBtn { font-weight: 700; font-size: 16px; }
-.chordBtn sup { font-size: 10px; margin-left: 1px; }
+.chordBtn { font-weight: 700; font-size: 16px; gap: 0; }
+.chordBtn sup { font-size: 10px; margin-left: 0.5px; }
 .numbers { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 12px; }
 .numbers button { height: 44px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); font: inherit; font-weight: 600; cursor: pointer; }
 .numbers button.on { background: var(--select-bg); color: var(--select-ink); border-color: var(--select-line); }

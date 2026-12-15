@@ -19,6 +19,7 @@ export const Icons = {
     </>,
   ),
   staff: icon(<path d="M3 5.5h18M3 9h18M3 12.5h18M3 16h18M3 19.5h18" />),
+  text: icon(<><path d="M5 7V4.5h14V7" /><path d="M12 4.5v15" /><path d="M9 19.5h6" /></>),
   eraser: icon(<><path d="M14.5 4.5l5 5-9 9h-4L3.5 15.5z" /><path d="M9 10l5 5" /><path d="M10.5 18.5H20" /></>),
   undo: icon(<><path d="M8 5L3 10l5 5" /><path d="M3 10h11a5 5 0 0 1 0 10h-3" /></>),
   redo: icon(<><path d="M16 5l5 5-5 5" /><path d="M21 10H10a5 5 0 0 0 0 10h3" /></>),

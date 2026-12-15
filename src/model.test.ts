@@ -119,3 +119,22 @@ describe('a score file that carries its PDF', () => {
     expect(parseScoreFile(serializeScore(createPdfScore('P', 'f', 1))).pdfData).toBeNull();
   });
 });
+
+describe('typed texts in the file', () => {
+  it('keeps the texts of a page, and leaves the key out when a page has none', () => {
+    const s = createScore('T');
+    s.pages[0].texts = [{ x: 10.123, y: 20, size: 5, text: 'Rit.\nשקט' }];
+    s.pages.push({ strokes: [] });
+    const text = serializeScore(s);
+    const back = parseScore(text);
+    expect(back.pages[0].texts).toEqual([{ x: 10.12, y: 20, size: 5, text: 'Rit.\nשקט' }]);
+    expect(back.pages[1].texts).toBeUndefined();
+    expect(JSON.parse(text).pages[1].texts).toBeUndefined();
+  });
+
+  it('drops a text that is empty or has no place or size', () => {
+    const data = JSON.parse(serializeScore(createScore('T')));
+    data.pages[0].texts = [{ x: 1, y: 2, size: 5, text: '  ' }, { x: 'a', y: 2, size: 5, text: 'A' }, { x: 1, y: 2, size: 0, text: 'B' }, { x: 1, y: 2, size: 5, text: 'C' }];
+    expect(parseScore(JSON.stringify(data)).pages[0].texts).toEqual([{ x: 1, y: 2, size: 5, text: 'C' }]);
+  });
+});

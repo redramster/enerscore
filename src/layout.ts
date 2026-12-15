@@ -27,7 +27,19 @@ export type SystemLayout = {
   key: number;
   piano: boolean;
 };
-export type TextLayout = { text: string; x: number; y: number; size: number; maxWidth: number; bold: boolean };
+/** A line of text to draw. x is its middle, or its left end when align is 'left'. y is its baseline. */
+export type TextLayout = {
+  text: string;
+  x: number;
+  y: number;
+  size: number;
+  maxWidth: number;
+  bold: boolean;
+  align?: 'center' | 'left';
+  /** The colour and font, when they are not the ones of the title. */
+  color?: string;
+  font?: string;
+};
 export type PageLayout = { title: TextLayout | null; systems: SystemLayout[]; pageNumber: TextLayout };
 
 /** Width that the clef takes at the start of a line. The first bar is wider by this much. */

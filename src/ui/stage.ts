@@ -15,7 +15,7 @@ export const ERASER_RADII = [1.2, 2.5, 5] as const;
 const MIN_STEP = 0.15;
 const PALM_MS = 500;
 
-export type Tool = { kind: 'pen'; width: number } | { kind: 'eraser'; radius: number };
+export type Tool = { kind: 'pen'; width: number } | { kind: 'eraser'; radius: number } | { kind: 'text' };
 
 /** What the stage needs from the app. */
 export type StageHost = {
@@ -47,6 +47,16 @@ export type StageHost = {
   cancelPicked(): void;
   /** Full screen: a swipe turns the page. */
   swipePage(direction: 'next' | 'prev'): void;
+  /** The text tool: the index of the typed text at (x, y), or null. */
+  textAt(x: number, y: number): number | null;
+  /** A tap with the text tool. at: the text under it, or null. double: the second tap of a double tap on that text. */
+  textTapped(x: number, y: number, at: number | null, double: boolean): void;
+  /** A text is dragged by (dx, dy) from where it was. */
+  dragText(at: number, dx: number, dy: number): void;
+  dropText(): void;
+  cancelTextDrag(): void;
+  /** Closes the text field, if one is open, and keeps what was typed. True when a field was open. */
+  closeText(): boolean;
 };
 
 /** Holding the pen this long, and this still, on a note picks it up. */
@@ -94,6 +104,10 @@ export class Stage {
   private hold: { timer: number; x: number; y: number } | null = null;
   /** The point where a note or chord was picked up, while it is being dragged. */
   private drag: { x: number; y: number } | null = null;
+  /** The text tool: the typed text under the pointer, which moves with it. */
+  private textDrag: { at: number; x: number; y: number } | null = null;
+  /** The last tap on a typed text, kept to see whether the next tap makes it a double tap. */
+  private lastTextTap: (Tap & { at: number }) | null = null;
   /** The last tap on the score title, kept to see whether the next tap makes it a double tap. */
   private lastTitleTap: (Tap & { marked: boolean }) | null = null;
   private lastNoteTap: Tap | null = null;
@@ -118,6 +132,8 @@ export class Stage {
     s.addEventListener('wheel', e => this.onWheel(e), { passive: false });
     window.addEventListener('blur', () => this.finishInput());
     window.addEventListener('resize', () => this.refit());
+    // Typed texts drawn before their font arrived are drawn again with it.
+    document.fonts?.addEventListener('loadingdone', () => this.redrawInk());
   }
 
   // ---------------------------------------------------------------- view
@@ -154,6 +170,7 @@ export class Stage {
     this.pageEl.style.display = 'block';
     this.pageEl.style.width = `${this.w}px`;
     this.pageEl.style.height = `${this.h}px`;
+    this.pageEl.style.setProperty('--mm', `${this.w / PAGE_W}px`);
     this.place();
 
     const ratio = canvasRatio(this.w, this.h, window.devicePixelRatio || 1);
@@ -183,6 +200,7 @@ export class Stage {
     this.y = next.y;
     this.pageEl.style.width = `${this.w}px`;
     this.pageEl.style.height = `${this.h}px`;
+    this.pageEl.style.setProperty('--mm', `${this.w / PAGE_W}px`);
     this.place();
     this.stale = true;
     this.host.zoomLabelChanged(this.zoomLabel());
@@ -271,7 +289,7 @@ export class Stage {
     const score = this.host.score();
     if (!score) return;
     this.prepare(this.inkCanvas, this.inkCtx);
-    drawInkLayer(this.inkCtx, score, this.host.pageIndex());
+    drawInkLayer(this.inkCtx, score, this.host.pageIndex(), canvasText(this.inkCtx));
   }
 
   redraw(): void {
@@ -311,6 +329,8 @@ export class Stage {
     }
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
+    // A tap outside the open text field only closes it.
+    if (this.host.closeText()) return;
     if (e.pointerType === 'touch') this.touchPoints.set(e.pointerId, [e.clientX, e.clientY]);
     try {
       this.stageEl.setPointerCapture(e.pointerId);
@@ -364,6 +384,15 @@ export class Stage {
         return;
       }
       const events = e.getCoalescedEvents?.() ?? [];
+      if (this.press && this.host.tool().kind === 'text') {
+        const [px, py] = this.toPage(e);
+        this.press.travel = Math.max(this.press.travel, Math.hypot(px - this.press.x, py - this.press.y));
+        if (this.textDrag) {
+          this.host.dragText(this.textDrag.at, px - this.textDrag.x, py - this.textDrag.y);
+          this.redrawInkSoon();
+        }
+        return;
+      }
       if (this.drag) {
         const [px, py] = this.toPage(e);
         this.host.dragPicked(px - this.drag.x, py - this.drag.y);
@@ -444,7 +473,10 @@ export class Stage {
     this.press = { time: performance.now(), x: px, y: py, travel: 0 };
 
     const tool = this.host.tool();
-    if (tool.kind === 'pen') {
+    if (tool.kind === 'text') {
+      const at = this.host.textAt(px, py);
+      this.textDrag = at === null ? null : { at, x: px, y: py };
+    } else if (tool.kind === 'pen') {
       if (this.host.canPickUp(px, py)) this.hold = { timer: window.setTimeout(() => this.pickUp(), HOLD_MS), x: px, y: py };
       this.stroke = { width: tool.width, points: [px, py] };
       setInkStyle(this.inkCtx);
@@ -528,6 +560,7 @@ export class Stage {
 
     const now = performance.now();
     const tap: Tap | null = !cancel && press && score && isTap(now - press.time, press.travel) ? { time: now, x: press.x, y: press.y } : null;
+    if (press && this.host.tool().kind === 'text') return this.endText(tap, cancel);
     // A tap on the score title. The second one in a short time asks for a rename.
     const titleTap = tap && inTitleBox(score!, this.host.pageIndex(), tap.x, tap.y) ? tap : null;
     const first = this.lastTitleTap;
@@ -564,6 +597,25 @@ export class Stage {
       if (titleTap) this.lastTitleTap = { ...titleTap, marked: false };
       this.redrawInk();
     }
+  }
+
+  /** The end of a press with the text tool: a drag moves the text, a tap opens a field, a double tap edits the text. */
+  private endText(tap: Tap | null, cancel: boolean): void {
+    const drag = this.textDrag;
+    this.textDrag = null;
+    this.lastTitleTap = this.lastNoteTap = null;
+    if (cancel || !tap) {
+      if (drag && cancel) this.host.cancelTextDrag();
+      else if (drag) this.host.dropText();
+      this.lastTextTap = null;
+      this.redrawInk();
+      return;
+    }
+    if (drag) this.host.cancelTextDrag();
+    const double = !!drag && this.lastTextTap?.at === drag.at && isDoubleTap(this.lastTextTap, tap);
+    this.lastTextTap = drag && !double ? { ...tap, at: drag.at } : null;
+    this.host.textTapped(tap.x, tap.y, drag?.at ?? null, double);
+    this.redrawInk();
   }
 
   private moveEraserCursor(e: { clientX: number; clientY: number }): void {

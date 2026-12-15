@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { layout, STAVE_SPACE } from './layout';
 import { createScore } from './model';
-import { drawInkLayer, drawPage, drawStaffLayer, type DrawContext, type TextPainter } from './render';
+import { drawInkLayer, drawPage, drawStaffLayer, INK_COLOR, type DrawContext, type TextPainter } from './render';
+import { TEXT_BASELINE, TEXT_LINE } from './texts';
 import type { TextLayout } from './layout';
 
 type Call = { op: string; args: number[]; lineWidth: number };
@@ -117,7 +118,7 @@ describe('drawInkLayer', () => {
     const score = createScore('x');
     score.pages[0].strokes.push({ width: 1, points: [10, 20] });
     const f = fakeContext();
-    drawInkLayer(f.ctx, score, 0);
+    drawInkLayer(f.ctx, score, 0, () => {});
     expect(f.calls.find(c => c.op === 'arc')!.args.slice(0, 3)).toEqual([10, 20, 0.5]);
     expect(f.count('fill')).toBe(1);
     expect(f.count('stroke')).toBe(0);
@@ -127,7 +128,7 @@ describe('drawInkLayer', () => {
     const score = createScore('x');
     score.pages[0].strokes.push({ width: 0.35, points: [0, 0, 10, 5, 20, 0, 30, 5] });
     const f = fakeContext();
-    drawInkLayer(f.ctx, score, 0);
+    drawInkLayer(f.ctx, score, 0, () => {});
     const path = f.calls.filter(c => c.op !== 'beginPath');
     expect(path[0]).toMatchObject({ op: 'moveTo', args: [0, 0] });
     expect(path.at(-2)).toMatchObject({ op: 'lineTo', args: [30, 5] });
@@ -140,8 +141,21 @@ describe('drawInkLayer', () => {
     score.pages[0].strokes.push({ width: 1, points: [0, 0, 1, 1] });
     score.pages.push({ strokes: [] });
     const f = fakeContext();
-    drawInkLayer(f.ctx, score, 1);
+    drawInkLayer(f.ctx, score, 1, () => {});
     expect(f.calls).toEqual([]);
+  });
+});
+
+describe('typed texts', () => {
+  it('draws each line of a text from its left end, one line height apart, in the ink colour', () => {
+    const score = createScore('x');
+    score.pages[0].texts = [{ x: 10, y: 20, size: 4, text: 'Rit.\nmolto' }];
+    const lines: TextLayout[] = [];
+    drawInkLayer(fakeContext().ctx, score, 0, t => lines.push(t));
+    expect(lines.map(l => [l.text, l.x, l.y, l.align, l.color])).toEqual([
+      ['Rit.', 10, 20 + TEXT_BASELINE * 4, 'left', INK_COLOR],
+      ['molto', 10, 20 + (TEXT_BASELINE + TEXT_LINE) * 4, 'left', INK_COLOR],
+    ]);
   });
 });
 

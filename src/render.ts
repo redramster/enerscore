@@ -1,4 +1,5 @@
 import { CLEF_PATHS } from './clefs';
+import { TEXT_BASELINE, TEXT_FONT, TEXT_LINE, textLines } from './texts';
 import { textStrokes, textWidth } from './glyphs';
 import { KEY_OFFSET, KEY_STEP, layout, STAVE_SPACE, TIME_WIDTH, type ClefType, type SystemLayout, type TextLayout } from './layout';
 import { signStrokes } from './signs';
@@ -34,9 +35,9 @@ export type TextPainter = (t: TextLayout) => void;
 /** A TextPainter for a canvas context. It shrinks a text that is wider than its maxWidth. */
 export function canvasText(ctx: CanvasRenderingContext2D): TextPainter {
   return t => {
-    const font = (size: number) => `${t.bold ? '600 ' : ''}${size.toFixed(3)}px ${TITLE_FONT}`;
-    ctx.fillStyle = STAFF_COLOR;
-    ctx.textAlign = 'center';
+    const font = (size: number) => `${t.bold ? '600 ' : ''}${size.toFixed(3)}px ${t.font ?? TITLE_FONT}`;
+    ctx.fillStyle = t.color ?? STAFF_COLOR;
+    ctx.textAlign = t.align ?? 'center';
     ctx.textBaseline = 'alphabetic';
     // Measure at a large size: browsers round small font sizes.
     ctx.font = font(100);
@@ -261,14 +262,18 @@ export function drawStroke(ctx: DrawContext, s: Stroke): void {
 }
 
 /** The hand-drawn part of a page. */
-export function drawInkLayer(ctx: DrawContext, score: Score, pageIndex: number): void {
-  const strokes = score.pages[pageIndex].strokes;
-  if (strokes.length === 0) return;
+export function drawInkLayer(ctx: DrawContext, score: Score, pageIndex: number, text: TextPainter): void {
+  const page = score.pages[pageIndex];
   setInkStyle(ctx);
-  for (const s of strokes) drawStroke(ctx, s);
+  for (const s of page.strokes) drawStroke(ctx, s);
+  for (const t of page.texts ?? []) {
+    textLines(t).forEach((line, i) =>
+      text({ text: line, x: t.x, y: t.y + (TEXT_BASELINE + i * TEXT_LINE) * t.size, size: t.size, maxWidth: Infinity, bold: false, align: 'left', color: INK_COLOR, font: TEXT_FONT }),
+    );
+  }
 }
 
 export function drawPage(ctx: DrawContext, score: Score, pageIndex: number, text: TextPainter): void {
   drawStaffLayer(ctx, score, pageIndex, text);
-  drawInkLayer(ctx, score, pageIndex);
+  drawInkLayer(ctx, score, pageIndex, text);
 }

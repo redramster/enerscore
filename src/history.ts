@@ -1,5 +1,5 @@
 import { layout } from './layout';
-import type { LineOptions, Page, Score, Stroke } from './model';
+import type { LineOptions, Page, PageText, Score, Stroke } from './model';
 
 /**
  * An erase command keeps the stroke list of the page before and after the eraser drag.
@@ -18,7 +18,14 @@ export type Command =
   | { type: 'transpose'; before: Page[]; after: Page[] }
   /** The options of one line of a page: bars, time signature, repeats, voltas. */
   | { type: 'lineOptions'; page: number; line: number; before: LineOptions | null; after: LineOptions | null }
-  | { type: 'rename'; before: string; after: string };
+  | { type: 'rename'; before: string; after: string }
+  /** The typed texts of a page: one placed, changed, moved or taken out. */
+  | { type: 'texts'; page: number; before: PageText[]; after: PageText[] };
+
+function setTexts(page: Page, texts: PageText[]): void {
+  if (texts.length) page.texts = texts.slice();
+  else delete page.texts;
+}
 
 function setLine(page: Page, line: number, options: LineOptions | null): void {
   const lines = (page.lines ?? []).slice();
@@ -28,13 +35,15 @@ function setLine(page: Page, line: number, options: LineOptions | null): void {
 }
 
 /** Copies of the pages, so later changes to the score never change the copies kept for undo. */
-const copyPages = (pages: Page[]): Page[] => pages.map(p => ({ strokes: p.strokes.slice(), ...(p.lines ? { lines: p.lines.slice() } : {}) }));
+const copyPages = (pages: Page[]): Page[] =>
+  pages.map(p => ({ strokes: p.strokes.slice(), ...(p.lines ? { lines: p.lines.slice() } : {}), ...(p.texts ? { texts: p.texts.slice() } : {}) }));
 
 function apply(score: Score, c: Command): void {
   if (c.type === 'addStroke') score.pages[c.page].strokes.push(c.stroke);
   else if (c.type === 'addStrokes') score.pages[c.page].strokes.push(...c.strokes);
   else if (c.type === 'erase' || c.type === 'change') score.pages[c.page].strokes = c.after.slice();
   else if (c.type === 'rename') score.name = c.after;
+  else if (c.type === 'texts') setTexts(score.pages[c.page], c.after);
   else if (c.type === 'removePage') score.pages.splice(c.page, 1);
   else if (c.type === 'lineOptions') setLine(score.pages[c.page], c.line, c.after);
   else if (c.type === 'transpose') score.pages = copyPages(c.after);
@@ -64,6 +73,8 @@ function revert(score: Score, c: Command): void {
     score.pages[c.page].strokes = c.before.slice();
   } else if (c.type === 'rename') {
     score.name = c.before;
+  } else if (c.type === 'texts') {
+    setTexts(score.pages[c.page], c.before);
   } else if (c.type === 'removePage') {
     score.pages.splice(c.page, 0, c.removed);
   } else if (c.type === 'lineOptions') {

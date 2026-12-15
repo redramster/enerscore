@@ -262,6 +262,7 @@ export function transposeReport(score: Score, iv: Interval): { score: Score; han
     const out: Page = { strokes: [] };
     while (lines.length && lines[lines.length - 1] === null) lines.pop();
     if (lines.length) out.lines = lines;
+    if (page.texts) out.texts = page.texts;
     const after = layout({ ...score, pages: score.pages.map((pg, k) => (k === p ? out : pg)) }, p).systems;
     const done = transposePage(score, p, systems, after, spelled, after.map(sys => sys.key));
     out.strokes = done.strokes;

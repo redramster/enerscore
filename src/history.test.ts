@@ -275,3 +275,17 @@ describe('a new page', () => {
     expect(plain.pages[1]).toEqual({ strokes: [] });
   });
 });
+
+describe('typed texts', () => {
+  it('undoes and redoes a change to the texts of a page', () => {
+    const score = createScore('T');
+    const history = new History();
+    const text = { x: 1, y: 2, size: 5, text: 'A' };
+    history.exec(score, { type: 'texts', page: 0, before: [], after: [text] });
+    expect(score.pages[0].texts).toEqual([text]);
+    history.undo(score);
+    expect(score.pages[0].texts).toBeUndefined();
+    history.redo(score);
+    expect(score.pages[0].texts).toEqual([text]);
+  });
+});

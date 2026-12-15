@@ -112,6 +112,9 @@ export function Tools() {
         <button className={`tb chordBtn${view.toolKind === 'chord' ? ' active' : ''}`} title="Chords" aria-label="Chords" disabled={!has} onClick={() => app.setChordTool()}>
           C<sup>7</sup>
         </button>
+        <button className={`tb${view.toolKind === 'text' ? ' active' : ''}`} title="Text" aria-label="Text" disabled={!has} onClick={() => app.setTextTool()}>
+          {Icons.text}
+        </button>
         <button
           ref={eraserRef}
           className={`tb${view.toolKind === 'eraser' ? ' active' : ''}`}
