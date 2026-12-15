@@ -1,5 +1,6 @@
 import { PopupClosed, type Account, type Granted } from './auth';
 import { GOOGLE_CLIENT_ID, GOOGLE_SCOPE } from './config';
+import { authUrl, readRedirect } from './redirect';
 
 /** The part of Google Identity Services that the app uses. */
 type TokenResponse = { access_token?: string; expires_in?: string | number; error?: string; error_description?: string };
@@ -67,6 +68,47 @@ export async function requestToken(hint: string | null): Promise<Granted> {
       })
       .requestAccessToken();
   });
+}
+
+const STATE_KEY = 'enerscore.googleState';
+
+/** True for the app on the iPhone or iPad Home Screen, where the Google pop-up cannot answer the app. */
+export function signInByRedirect(): boolean {
+  return (navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+
+/** The page address that Google sends the page back to. It must be an authorised redirect address of the app at Google. */
+const redirectUri = () => new URL(import.meta.env.BASE_URL, location.origin).href;
+
+/** Moves the page to Google's sign-in page. The page comes back with the answer, which takeRedirect reads. */
+export function redirectForToken(hint: string | null): Promise<Granted> {
+  const state = crypto.randomUUID();
+  try {
+    localStorage.setItem(STATE_KEY, state);
+  } catch {
+    return Promise.reject(new Error('The browser does not let Enerscore keep data, so it cannot sign in.'));
+  }
+  location.assign(authUrl({ clientId: GOOGLE_CLIENT_ID, scope: GOOGLE_SCOPE, redirectUri: redirectUri(), state, hint }));
+  return new Promise(() => {});   // the page leaves
+}
+
+/** The answer of Google's sign-in page in the page address, or null. Removes it from the address. */
+export function takeRedirect(): Granted | Error | null {
+  let expected: string | null = null;
+  try {
+    expected = localStorage.getItem(STATE_KEY);
+  } catch {
+    // readRedirect then refuses the answer.
+  }
+  const result = readRedirect(location.hash, expected, GOOGLE_SCOPE);
+  if (result === null) return null;
+  try {
+    localStorage.removeItem(STATE_KEY);
+  } catch {
+    // A state used once is not accepted again anyway: Google gives a new token each time.
+  }
+  history.replaceState(null, '', location.pathname + location.search);   // the token must not stay in the address
+  return result;
 }
 
 /** Reads the name and email of the signed-in account from Drive. */

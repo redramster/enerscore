@@ -77,6 +77,25 @@ export class GoogleAuth {
     return this.connecting;
   }
 
+  /** Takes the answer that came back with the page from Google's sign-in page (see redirect.ts). */
+  finish(result: Granted | Error): Promise<void> {
+    this.connecting ??= this.take(result).finally(() => {
+      this.connecting = null;
+      this.changed();
+    });
+    this.changed();
+    return this.connecting;
+  }
+
+  private async take(result: Granted | Error): Promise<void> {
+    this.problem = null;
+    if (result instanceof Error) {
+      this.problem = result.message;
+      return;
+    }
+    await this.use(result);
+  }
+
   private async run(): Promise<void> {
     this.problem = null;
     let granted: Granted;
@@ -86,6 +105,10 @@ export class GoogleAuth {
       if (!(err instanceof PopupClosed)) this.problem = message(err);
       return;
     }
+    await this.use(granted);
+  }
+
+  private async use(granted: Granted): Promise<void> {
     this.granted = { token: granted.token, until: this.deps.now() + granted.expiresInSec * 1000 - MARGIN_MS };
     try {
       this.account = await this.deps.fetchAccount(granted.token);

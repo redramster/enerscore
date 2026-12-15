@@ -1,13 +1,14 @@
 import { GoogleAuth } from '../google/auth';
-import { fetchAccount, requestToken, revoke } from '../google/gis';
+import { fetchAccount, redirectForToken, requestToken, revoke, signInByRedirect, takeRedirect } from '../google/gis';
 
 const KEY = 'enerscore.google';
 
 /** The Google sign-in of this device, kept in localStorage between visits. */
 export function createAuth(changed: () => void): GoogleAuth {
-  return new GoogleAuth(
+  const auth = new GoogleAuth(
     {
-      requestToken,
+      // On the Home Screen the page goes to Google and back; elsewhere a pop-up asks.
+      requestToken: hint => (signInByRedirect() ? redirectForToken(hint) : requestToken(hint)),
       fetchAccount,
       revoke,
       recall: () => {
@@ -29,4 +30,7 @@ export function createAuth(changed: () => void): GoogleAuth {
     },
     changed,
   );
+  const back = takeRedirect();
+  if (back) void auth.finish(back);
+  return auth;
 }

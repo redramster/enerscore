@@ -178,4 +178,20 @@ describe('GoogleAuth', () => {
     await Promise.all([a, b]);
     expect(requestToken).toHaveBeenCalledTimes(1);
   });
+
+  it('takes a token that came back with the page from Google', async () => {
+    const { auth, deps } = setup();
+    await auth.finish({ token: 'tok-r', expiresInSec: 3600 });
+    expect(auth.state).toBe('connected');
+    expect(auth.token()).toBe('tok-r');
+    expect(auth.account).toEqual(ACCOUNT);
+    expect(deps.requestToken).not.toHaveBeenCalled();
+  });
+
+  it('shows the problem when the answer from Google is a failure', async () => {
+    const { auth } = setup();
+    await auth.finish(new Error('The Google sign-in could not be checked. Try again.'));
+    expect(auth.state).toBe('signedOut');
+    expect(auth.problem).toBe('The Google sign-in could not be checked. Try again.');
+  });
 });
