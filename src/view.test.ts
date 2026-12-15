@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PAGE_H, PAGE_W } from './model';
-import { anchor, canvasRatio, clampZoom, fit, MAX_CANVAS_PX, pageSize, nextView, placeAxis, swipeDirection, ZOOM_MAX, zoomAbout, zoomLabel, zoomSteps, nextZoom } from './view';
+import { anchor, canvasRatio, clampZoom, fit, MAX_CANVAS_PX, pageSize, nextView, placeAxis, swipeDirection, tapTurn, ZOOM_MAX, zoomAbout, zoomLabel, zoomSteps, nextZoom } from './view';
 
 // An 11-inch iPad in landscape, below the toolbar.
 const LANDSCAPE = fit(1180, 768);
@@ -164,5 +164,23 @@ describe('moving through a page without staffs', () => {
     expect(nextView([], 197, 100, 297, 'prev')).toBeCloseTo(112);
     expect(nextView([], 50, 100, 297, 'prev')).toBe(0);
     expect(nextView([], 0, 100, 297, 'prev')).toBe('turn');
+  });
+});
+
+describe('tapTurn', () => {
+  it('goes back on a tap in the left quarter and forward in the right quarter', () => {
+    expect(tapTurn(100, 1000, 0, 0, 120)).toBe('prev');
+    expect(tapTurn(900, 1000, 2, 3, 120)).toBe('next');
+  });
+
+  it('does nothing in the middle half, which stays for swipes', () => {
+    expect(tapTurn(260, 1000, 0, 0, 120)).toBeNull();
+    expect(tapTurn(500, 1000, 0, 0, 120)).toBeNull();
+    expect(tapTurn(740, 1000, 0, 0, 120)).toBeNull();
+  });
+
+  it('is not a tap when the finger moves or stays down long', () => {
+    expect(tapTurn(100, 1000, 30, 0, 120)).toBeNull();
+    expect(tapTurn(100, 1000, 0, 0, 900)).toBeNull();
   });
 });

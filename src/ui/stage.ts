@@ -6,7 +6,7 @@ import { canvasText, drawInkLayer, drawStaffLayer, setInkStyle } from '../render
 import type { PdfPages } from '../pdfdoc';
 import { isRepeatTap } from '../notes';
 import { isDoubleTap, isTap, type Tap } from '../tap';
-import { type Anchor, anchor, canvasRatio, clampZoom, fit, type Fit, nextView, nextZoom, pageSize, placeAxis, swipeDirection, zoomAbout, zoomLabel, zoomSteps } from '../view';
+import { type Anchor, anchor, canvasRatio, clampZoom, fit, type Fit, nextView, nextZoom, pageSize, placeAxis, swipeDirection, tapTurn, zoomAbout, zoomLabel, zoomSteps } from '../view';
 import { $ } from './dom';
 
 /** Eraser radii for the sizes Small, Medium and Large, mm. */
@@ -392,8 +392,12 @@ export class Stage {
       const s = this.swipe;
       if (s && s.id === e.pointerId) {
         this.swipe = null;
-        if (s.scrolling) return;
-        const turn = swipeDirection(e.clientX - s.x, e.clientY - s.y, performance.now() - s.time);
+        if (s.scrolling || e.type === 'pointercancel') return;
+        const dx = e.clientX - s.x;
+        const dy = e.clientY - s.y;
+        const ms = performance.now() - s.time;
+        const box = this.stageEl.getBoundingClientRect();
+        const turn = swipeDirection(dx, dy, ms) ?? tapTurn(e.clientX - box.left, box.width, dx, dy, ms);
         if (turn) this.swipeTo(turn);
       }
       return;

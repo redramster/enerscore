@@ -88,6 +88,19 @@ export function swipeDirection(dx: number, dy: number, ms: number): 'next' | 'pr
   return dx < 0 ? 'next' : 'prev';
 }
 
+/** A tap moves less than this (CSS pixels) and ends within this time. */
+const TAP_MAX_MOVE = 10;
+const TAP_MAX_MS = 500;
+/** The part of the screen width at each side where a tap turns the page; the middle stays for swipes. */
+const TAP_SIDE = 0.25;
+
+/** The page turn of a tap in full screen at x of a screen this wide: the left quarter goes back, the right quarter forward. */
+export function tapTurn(x: number, width: number, dx: number, dy: number, ms: number): 'next' | 'prev' | null {
+  if (width <= 0 || Math.hypot(dx, dy) > TAP_MAX_MOVE || ms > TAP_MAX_MS) return null;
+  const at = x / width;
+  return at < TAP_SIDE ? 'prev' : at > 1 - TAP_SIDE ? 'next' : null;
+}
+
 /** Room shown above a staff (for chord names and high notes) and below it, in mm. */
 const ROOM_ABOVE = 10;
 const ROOM_BELOW = 4;
