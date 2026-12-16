@@ -17,7 +17,7 @@ import { changeSymbol, findSymbolAt } from '../symbols';
 import { nearStaff, penDot, penStroke } from '../pen';
 import { handDrawnStrokes, handDrawnText, scoreKey, transposeReport } from '../transpose';
 import { keyName, type Interval } from '../pitch';
-import { chordBoxAt, chordStrokes, findChordAt, placedChords, setAccidental, setBass, setRoot, setSuffix, type Accidental, type Bass, type PlacedChord, type Root } from '../chords';
+import { boldChords, chordBoxAt, chordStrokes, findChordAt, placedChords, setAccidental, setBass, setRoot, setSuffix, type Accidental, type Bass, type PlacedChord, type Root } from '../chords';
 import { applyChordMark } from '../chordmarks';
 import { readLetter } from '../letters';
 import type { PageText, Stroke } from '../model';
@@ -55,7 +55,7 @@ export type Dialog =
   | { kind: 'transpose'; key: number; handDrawn: number };
 
 /** The chords tool draws letters that become chord names. The text tool places typed text. */
-export type ToolKind = 'pen' | 'eraser' | 'chord' | 'text';
+export type ToolKind = 'pen' | 'line' | 'eraser' | 'chord' | 'text';
 
 /** How long a notice stays on screen. */
 const NOTICE_MS = 6000;
@@ -248,10 +248,13 @@ export class AppController {
           ? { kind: 'eraser', radius: ERASER_RADII[this.eraserIndex] }
           : this.toolKind === 'text'
             ? { kind: 'text' }
-            : { kind: 'pen', width: PEN_WIDTHS[this.toolKind === 'chord' ? 1 : this.penIndex] },
+            : { kind: 'pen', width: PEN_WIDTHS[this.toolKind === 'line' ? this.penIndex : 1] },
       strokeDone: drawn => {
         if (this.toolKind === 'chord') return this.letterStroke(drawn);
-        this.history.exec(this.score!, penStroke(this.score!, this.pageIndex, drawn));
+        // The line tool keeps the stroke as drawn. The notes pen keeps only the shapes it reads.
+        const command = this.toolKind === 'line' ? { type: 'addStroke' as const, page: this.pageIndex, stroke: drawn } : penStroke(this.score!, this.pageIndex, drawn);
+        if (!command) return;
+        this.history.exec(this.score!, command);
         this.changed();
       },
       eraseDone: (before, after) => {
@@ -367,14 +370,15 @@ export class AppController {
   private noteTapped(x: number, y: number, repeat: boolean): void {
     const s = this.score;
     if (!s) return;
-    // A tap on a chord name opens the chord dialog, with the pen too.
-    if (this.toolKind === 'chord' || findChordAt(s.pages[this.pageIndex].strokes, x, y)) return this.chordTapped(x, y);
     const page = this.pageIndex;
-    if (s.pdf && !nearStaff(s, page, x, y)) {
+    if (this.toolKind === 'line') {
       this.history.exec(s, penDot(page, x, y, PEN_WIDTHS[this.penIndex]));
       this.changed();
       return;
     }
+    // A tap on a chord name opens the chord dialog, with the pen too.
+    if (this.toolKind === 'chord' || findChordAt(s.pages[page].strokes, x, y)) return this.chordTapped(x, y);
+    if (s.pdf && !nearStaff(s, page, x, y)) return;
     const prev = this.note;
     if (repeat && prev) {
       const taps = prev.taps + 1;
@@ -423,7 +427,7 @@ export class AppController {
   /** What a hold at (x, y) would pick up: with the pen a note, a stem tip or a chord name, with the chords tool a chord name. */
   private pickable(x: number, y: number): { note: NoteParts | null; tip: TipParts | null; places: number[] } | null {
     const s = this.score;
-    if (!s || this.toolKind === 'eraser') return null;
+    if (!s || this.toolKind === 'eraser' || this.toolKind === 'line') return null;
     const strokes = s.pages[this.pageIndex].strokes;
     if (this.toolKind === 'pen') {
       const note = noteParts(strokes, s, this.pageIndex, x, y);
@@ -838,6 +842,12 @@ export class AppController {
   private openScore(id: string, next: Score): void {
     this.finishWriting();
     this.note = null;
+    // Chord names placed before in thin lines are drawn in bold, and the score is saved so.
+    let bolder = false;
+    for (const page of next.pages) {
+      const strokes = boldChords(page.strokes);
+      if (strokes !== page.strokes) [page.strokes, bolder] = [strokes, true];
+    }
     this.score = next;
     this.currentId = id;
     this.pageIndex = 0;
@@ -849,6 +859,7 @@ export class AppController {
     this.stage?.refit();
     this.emit();
     if (next.pdf && this.pdfPages?.file !== next.pdf.file) void this.loadPdf(next.pdf.file);
+    if (bolder) this.saver.schedule();
   }
 
   private closePdf(): void {
@@ -981,9 +992,18 @@ export class AppController {
     this.findStaffsSoon();
   }
 
-  setPen(index: number): void {
+  /** The notes pen: it reads notes, stems, beams, arcs, signs and rests, and draws nothing else. */
+  setPen(): void {
     this.finishWriting();
     this.toolKind = 'pen';
+    this.stage?.hideEraserCursor();
+    this.emit();
+  }
+
+  /** The line tool: it draws freely, at one of the line widths, and reads no shapes. */
+  setLineTool(index = this.penIndex): void {
+    this.finishWriting();
+    this.toolKind = 'line';
     this.penIndex = index;
     this.stage?.hideEraserCursor();
     this.emit();

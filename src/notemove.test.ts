@@ -149,7 +149,7 @@ function threeBeamed(): Stroke[] {
   page = [...page, beam];
   const s = { ...score, pages: [{ ...score.pages[0], strokes: [...page, ...noteStrokes('filled', 86, top + 7)] }] };
   const withStem = penStroke(s, 0, { width: 0.6, points: Array.from({ length: 11 }, (_, i) => [87.2, top + 7 - i * 0.75]).flat() });
-  expect(withStem.type).toBe('addStroke');
+  expect(withStem!.type).toBe('addStroke');
   return [...s.pages[0].strokes, (withStem as { stroke: Stroke }).stroke];
 }
 
@@ -176,7 +176,7 @@ describe('stems of any length', () => {
     const [a, , b] = placedStems(page);
     const s = { ...score, pages: [{ ...score.pages[0], strokes: page }] };
     const cmd = penStroke(s, 0, { width: 0.6, points: [a.x, a.tipY, (a.x + b.x) / 2, (a.tipY + b.tipY) / 2, b.x, b.tipY] });
-    expect(cmd.type).toBe('change');
+    expect(cmd!.type).toBe('change');
     page = (cmd as { after: Stroke[] }).after;
     const middle = placedStems(page)[1];
     expect(onBeam(page, middle)).toBeLessThan(0.01);

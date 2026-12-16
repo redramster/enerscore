@@ -166,7 +166,7 @@ describe('chord names (harmony)', () => {
     const [c, ab, g, fs] = chords;
     for (const ch of chords) expect(ch.y).toBeLessThan(sys.top - 1);
     // Clear of the highest ink under it (the C5 half note's stem in bar 1).
-    const notes = strokes.filter(s => ![0.45, 0.32, 0.4].includes(s.width)).flatMap(s => s.points.filter((_, i) => i % 2 === 1));
+    const notes = strokes.filter(s => ![0.72, 0.52, 0.64].includes(s.width)).flatMap(s => s.points.filter((_, i) => i % 2 === 1));
     expect(chords[0].y).toBeLessThan(Math.min(...notes) - 1);
     expect(new Set(chords.slice(0, 6).map(ch => ch.y)).size).toBe(1);   // one baseline for the line
     const hs = heads(strokes);

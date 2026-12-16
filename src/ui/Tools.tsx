@@ -4,10 +4,10 @@ import { Icons } from './icons';
 import { keepOnScreen, loadToolsPlace, type Point, saveToolsPlace } from './floating';
 import { useDismiss } from './useDismiss';
 
-const PEN_LABELS = ['Thin', 'Medium', 'Thick'];
+const LINE_LABELS = ['Thin', 'Medium', 'Thick'];
 const ERASER_LABELS = ['Small', 'Medium', 'Large'];
 
-type Menu = { tool: 'pen' | 'eraser'; left: number; top?: number; bottom?: number };
+type Menu = { tool: 'line' | 'eraser'; left: number; top?: number; bottom?: number };
 
 /** The size menu opens below the button when the bar is this close to the top of the screen. */
 const MENU_ROOM = 220;
@@ -19,13 +19,13 @@ const MENU_ROOM = 220;
 export function Tools() {
   const [view, app] = useApp();
   const has = view.scoreName !== null;
-  // The size menus open above the pen and eraser buttons, outside the bar.
+  // The size menus open above the line and eraser buttons, outside the bar.
   const [menu, setMenu] = useState<Menu | null>(null);
   const close = useCallback(() => setMenu(null), []);
-  const buttonRef = useRef<HTMLButtonElement>(null);
+  const lineRef = useRef<HTMLButtonElement>(null);
   const eraserRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const inside = useRef([buttonRef, eraserRef, menuRef]).current;
+  const inside = useRef([lineRef, eraserRef, menuRef]).current;
   useDismiss(menu !== null, close, inside);
   const toggle = (tool: Menu['tool'], button: HTMLButtonElement) => {
     const r = button.getBoundingClientRect();
@@ -79,7 +79,7 @@ export function Tools() {
   const sizes =
     menu?.tool === 'eraser'
       ? { labels: ERASER_LABELS, icons: Icons.erasers, current: view.toolKind === 'eraser' ? view.eraserIndex : -1, pick: (i: number) => app.setEraser(i) }
-      : { labels: PEN_LABELS, icons: Icons.pens, current: view.toolKind === 'pen' ? view.penIndex : -1, pick: (i: number) => app.setPen(i) };
+      : { labels: LINE_LABELS, icons: Icons.pens, current: view.toolKind === 'line' ? view.penIndex : -1, pick: (i: number) => app.setLineTool(i) };
 
   return (
     <>
@@ -94,19 +94,7 @@ export function Tools() {
           {Icons.redo}
         </button>
         <span className="sep" />
-        <button
-          ref={buttonRef}
-          className={`tb${view.toolKind === 'pen' ? ' active' : ''}`}
-          title="Pen"
-          aria-label="Pen"
-          aria-haspopup="menu"
-          aria-expanded={menu?.tool === 'pen'}
-          disabled={!has}
-          onClick={() => {
-            app.setPen(view.penIndex);
-            toggle('pen', buttonRef.current!);
-          }}
-        >
+        <button className={`tb${view.toolKind === 'pen' ? ' active' : ''}`} title="Notes" aria-label="Pen" disabled={!has} onClick={() => app.setPen()}>
           {Icons.notes}
         </button>
         <button className={`tb chordBtn${view.toolKind === 'chord' ? ' active' : ''}`} title="Chords" aria-label="Chords" disabled={!has} onClick={() => app.setChordTool()}>
@@ -114,6 +102,21 @@ export function Tools() {
         </button>
         <button className={`tb${view.toolKind === 'text' ? ' active' : ''}`} title="Text" aria-label="Text" disabled={!has} onClick={() => app.setTextTool()}>
           {Icons.text}
+        </button>
+        <button
+          ref={lineRef}
+          className={`tb${view.toolKind === 'line' ? ' active' : ''}`}
+          title="Free line"
+          aria-label="Free line"
+          aria-haspopup="menu"
+          aria-expanded={menu?.tool === 'line'}
+          disabled={!has}
+          onClick={() => {
+            app.setLineTool();
+            toggle('line', lineRef.current!);
+          }}
+        >
+          {Icons.pens[view.penIndex]}
         </button>
         <button
           ref={eraserRef}
@@ -132,7 +135,7 @@ export function Tools() {
         </button>
       </div>
       {menu && (
-        <div className="popover penMenu" ref={menuRef} role="menu" aria-label={menu.tool === 'eraser' ? 'Eraser size' : 'Pen width'} style={{ left: menu.left, top: menu.top, bottom: menu.bottom }}>
+        <div className="popover penMenu" ref={menuRef} role="menu" aria-label={menu.tool === 'eraser' ? 'Eraser size' : 'Line width'} style={{ left: menu.left, top: menu.top, bottom: menu.bottom }}>
           {sizes.labels.map((label, i) => (
             <button
               key={label}

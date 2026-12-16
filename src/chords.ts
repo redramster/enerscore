@@ -25,15 +25,20 @@ export const MENU_SUFFIXES = [
 /** Cap height of the root letter. The suffix is smaller. */
 const ROOT_SIZE = 2.25 * S;
 const SUFFIX_SIZE = 0.72 * ROOT_SIZE;
-const ROOT_LINE = 0.45;
-const SUFFIX_LINE = 0.32;
+/**
+ * The line widths of a chord's letters: its root, its suffix (and flat, sharp and slash),
+ * and its bass letter. The bold widths are the ones placed now. Chords placed before
+ * have the thin widths. They are still found, and boldChords makes them bold.
+ */
+type Lines = { root: number; suffix: number; bass: number };
+const BOLD: Lines = { root: 0.72, suffix: 0.52, bass: 0.64 };
+const THIN: Lines = { root: 0.45, suffix: 0.32, bass: 0.4 };
 const GAP = 0.08 * ROOT_SIZE;
 /** The flat or sharp is smaller than the letter and sits high, beside its top. */
 const ACC_SIZE = 0.62 * ROOT_SIZE;
 const ACC_RAISE = 0.34 * ROOT_SIZE;
 /** The slash and the bass letter of a slash chord. */
 const BASS_SIZE = 0.82 * ROOT_SIZE;
-const BASS_LINE = 0.4;
 /** The characters that a suffix can have: all of the font but the capital letters. */
 const SUFFIX_CHARS = GLYPH_CHARS.filter(c => !/[A-Z]/.test(c));
 
@@ -62,12 +67,12 @@ export function minorOf(suffix: string): string {
 }
 
 /** A letter with its flat or sharp, at a size: the strokes, and where the next text starts. */
-function letter(root: Root, accidental: Accidental | undefined, x: number, y: number, size: number, line: number): { strokes: Stroke[]; right: number } {
+function letter(root: Root, accidental: Accidental | undefined, x: number, y: number, size: number, line: number, lines: Lines): { strokes: Stroke[]; right: number } {
   const strokes = textStrokes(root, x, y, size, line);
   let right = x + textWidth(root) * size;
   if (accidental) {
     const accSize = (size / ROOT_SIZE) * ACC_SIZE;
-    strokes.push(...textStrokes(accidental, right + GAP / 2, y - (size / ROOT_SIZE) * ACC_RAISE, accSize, SUFFIX_LINE));
+    strokes.push(...textStrokes(accidental, right + GAP / 2, y - (size / ROOT_SIZE) * ACC_RAISE, accSize, lines.suffix));
     right += GAP / 2 + textWidth(accidental) * accSize;
   }
   return { strokes, right };
@@ -78,18 +83,18 @@ export function chordStrokes(c: Chord, x: number, y: number): Stroke[] {
   return layoutChord(c, x, y).strokes;
 }
 
-function layoutChord(c: Chord, x: number, y: number): { strokes: Stroke[]; rootRight: number; right: number } {
-  const root = letter(c.root, c.accidental, x, y, ROOT_SIZE, ROOT_LINE);
+function layoutChord(c: Chord, x: number, y: number, lines = BOLD): { strokes: Stroke[]; rootRight: number; right: number } {
+  const root = letter(c.root, c.accidental, x, y, ROOT_SIZE, lines.root, lines);
   const out = root.strokes;
   let right = root.right;
   if (c.suffix) {
-    out.push(...textStrokes(c.suffix, right + GAP, y, SUFFIX_SIZE, SUFFIX_LINE));
+    out.push(...textStrokes(c.suffix, right + GAP, y, SUFFIX_SIZE, lines.suffix));
     right += GAP + textWidth(c.suffix) * SUFFIX_SIZE;
   }
   if (c.bass) {
-    out.push(...textStrokes('/', right + GAP, y, BASS_SIZE, SUFFIX_LINE));
+    out.push(...textStrokes('/', right + GAP, y, BASS_SIZE, lines.suffix));
     right += GAP + textWidth('/') * BASS_SIZE;
-    const bass = letter(c.bass.root, c.bass.accidental, right, y, BASS_SIZE, BASS_LINE);
+    const bass = letter(c.bass.root, c.bass.accidental, right, y, BASS_SIZE, lines.bass, lines);
     out.push(...bass.strokes);
     right = bass.right;
   }
@@ -109,6 +114,8 @@ export interface PlacedChord extends Chord {
   top: number;
   bottom: number;
   right: number;
+  /** False for a chord placed with the thin lines of before. */
+  bold: boolean;
 }
 
 const SAME = 0.02;
@@ -125,12 +132,12 @@ function matches(strokes: Stroke[], at: number, want: Stroke[]): boolean {
 }
 
 /** The letter (and its flat or sharp) whose strokes start at strokes[i], or null. */
-function readLetter(strokes: Stroke[], i: number, x: number, y: number, size: number, line: number, roots: Root[]): { root: Root; accidental: Accidental; count: number; right: number } | null {
+function readLetter(strokes: Stroke[], i: number, x: number, y: number, size: number, line: number, lines: Lines, roots: Root[]): { root: Root; accidental: Accidental; count: number; right: number } | null {
   for (const root of roots) {
-    const plain = letter(root, '', x, y, size, line);
+    const plain = letter(root, '', x, y, size, line, lines);
     if (!matches(strokes, i, plain.strokes)) continue;
     for (const accidental of ['♭', '♯'] as const) {
-      const withAcc = letter(root, accidental, x, y, size, line);
+      const withAcc = letter(root, accidental, x, y, size, line, lines);
       if (matches(strokes, i, withAcc.strokes)) return { root, accidental, count: withAcc.strokes.length, right: withAcc.right };
     }
     return { root, accidental: '', count: plain.strokes.length, right: plain.right };
@@ -142,13 +149,14 @@ function readLetter(strokes: Stroke[], i: number, x: number, y: number, size: nu
 export function placedChords(strokes: Stroke[]): PlacedChord[] {
   const out: PlacedChord[] = [];
   for (let i = 0; i < strokes.length; i++) {
-    if (strokes[i].width !== ROOT_LINE) continue;
+    const lines = [BOLD, THIN].find(l => l.root === strokes[i].width);
+    if (!lines) continue;
     for (const root of ROOTS) {
-      const model = textStrokes(root, 0, 0, ROOT_SIZE, ROOT_LINE);
+      const model = textStrokes(root, 0, 0, ROOT_SIZE, lines.root);
       if (strokes[i].points.length !== model[0].points.length) continue;
       const x = round(strokes[i].points[0] - model[0].points[0]);
       const y = round(strokes[i].points[1] - model[0].points[1]);
-      const head = readLetter(strokes, i, x, y, ROOT_SIZE, ROOT_LINE, [root]);
+      const head = readLetter(strokes, i, x, y, ROOT_SIZE, lines.root, lines, [root]);
       if (!head) continue;
       let j = i + head.count;
       let right = head.right;
@@ -158,7 +166,7 @@ export function placedChords(strokes: Stroke[]): PlacedChord[] {
       for (let found = true; found; ) {
         found = false;
         for (const ch of SUFFIX_CHARS) {
-          const g = textStrokes(ch, cursor, y, SUFFIX_SIZE, SUFFIX_LINE);
+          const g = textStrokes(ch, cursor, y, SUFFIX_SIZE, lines.suffix);
           if (!matches(strokes, j, g)) continue;
           suffix += ch;
           j += g.length;
@@ -170,10 +178,10 @@ export function placedChords(strokes: Stroke[]): PlacedChord[] {
       if (suffix) right = cursor;
       // A slash and a bass letter.
       let bass: Bass | undefined;
-      const slash = textStrokes('/', right + GAP, y, BASS_SIZE, SUFFIX_LINE);
+      const slash = textStrokes('/', right + GAP, y, BASS_SIZE, lines.suffix);
       if (matches(strokes, j, slash)) {
         const bx = right + GAP + textWidth('/') * BASS_SIZE;
-        const b = readLetter(strokes, j + slash.length, bx, y, BASS_SIZE, BASS_LINE, ROOTS);
+        const b = readLetter(strokes, j + slash.length, bx, y, BASS_SIZE, lines.bass, lines, ROOTS);
         if (b) {
           bass = { root: b.root, accidental: b.accidental };
           j += slash.length + b.count;
@@ -193,6 +201,7 @@ export function placedChords(strokes: Stroke[]): PlacedChord[] {
         top: y - ROOT_SIZE,
         bottom: y + 0.2 * ROOT_SIZE,
         right,
+        bold: lines === BOLD,
       };
       out.push(chord);
       i = j - 1;
@@ -272,4 +281,14 @@ function replaceChord(strokes: Stroke[], c: PlacedChord, next: Chord): Stroke[] 
   const result = strokes.slice();
   result.splice(c.start, c.count, ...chordStrokes(next, c.x, c.y));
   return result;
+}
+
+/** The page's strokes with every chord in the thin lines of before drawn again in bold. The same list when there is none. */
+export function boldChords(strokes: Stroke[]): Stroke[] {
+  const thin = placedChords(strokes).filter(c => !c.bold);
+  if (thin.length === 0) return strokes;
+  let out = strokes;
+  // From the last, so the places of the ones before stay right.
+  for (const c of thin.reverse()) out = replaceChord(out, c, asChord(c));
+  return out;
 }

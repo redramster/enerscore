@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACCIDENTALS, chordBoxAt, chordName, chordStrokes, findChordAt, isMinor, MENU_SUFFIXES, minorOf, placedChords, ROOTS, setAccidental, setBass, setSuffix } from './chords';
+import { ACCIDENTALS, boldChords, chordBoxAt, chordName, chordStrokes, findChordAt, isMinor, MENU_SUFFIXES, minorOf, placedChords, ROOTS, setAccidental, setBass, setSuffix } from './chords';
 import { hasGlyph } from './glyphs';
 import { createScore, parseScore, serializeScore, type Stroke } from './model';
 
@@ -57,6 +57,18 @@ describe('tap on a chord', () => {
     expect(chordBoxAt(strokes, c.x - 0.5, Y - 1)).toMatchObject({ root: 'A' });
     expect(chordBoxAt(strokes, c.right + 0.3, Y - 1)).toBeNull();   // where a flat or an "m" is written
     expect(chordBoxAt(strokes, c.x + 1, c.top - 2)).toBeNull();
+  });
+
+  it('reads a chord in the thin lines of before, and draws it again in bold', () => {
+    const bold = chordStrokes({ root: 'B', accidental: '♭', suffix: 'm7', bass: { root: 'F' } }, X, Y);
+    const thin = bold.map(s => ({ ...s, width: ({ 0.72: 0.45, 0.52: 0.32, 0.64: 0.4 } as Record<number, number>)[s.width] }));
+    const page = [{ width: 0.6, points: [1, 1, 2, 2] }, ...thin, { width: 0.6, points: [3, 3, 4, 4] }];
+    expect(placedChords(page)).toMatchObject([{ root: 'B', accidental: '♭', suffix: 'm7', bass: { root: 'F' }, bold: false }]);
+    const after = boldChords(page);
+    expect(after.slice(1, -1)).toEqual(bold);
+    expect(after[0]).toBe(page[0]);
+    expect(placedChords(after)[0].bold).toBe(true);
+    expect(boldChords(after)).toBe(after);   // nothing left to change
   });
 
   it('makes the minor form of a suffix', () => {

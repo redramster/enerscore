@@ -8,12 +8,13 @@ import { recognizeSign, signStrokes } from './signs';
 import { stemFor } from './stems';
 
 /**
- * What a finished pen stroke adds to the page. On a score, the first shape the stroke
- * matches replaces it (lines that join notes come first). On a PDF the music is the
- * PDF's own, so every stroke stays as drawn.
+ * What a finished stroke of the notes pen adds to the page: the first shape the stroke
+ * matches (lines that join notes come first), or null when it matches none. The notes
+ * pen does not draw freely: the line tool does. On a PDF it works only at a staff found
+ * on the page.
  */
-export function penStroke(score: Score, page: number, drawn: Stroke): Command {
-  if (score.pdf && !nearStaff(score, page, ...middle(drawn))) return { type: 'addStroke', page, stroke: drawn };
+export function penStroke(score: Score, page: number, drawn: Stroke): Command | null {
+  if (score.pdf && !nearStaff(score, page, ...middle(drawn))) return null;
   const pageStrokes = score.pages[page].strokes;
   const stem = stemFor(drawn, pageStrokes);
   if (stem) return { type: 'addStroke', page, stroke: stemToBeam(stem, pageStrokes) };
@@ -30,7 +31,7 @@ export function penStroke(score: Score, page: number, drawn: Stroke): Command {
   const rest = arc || sign ? null : recognizeRest(drawn);
   // A flat or sharp sits on its pitch, like a note.
   const shape = arc ?? (sign ? signStrokes(sign.kind, sign.x, snapToStave(score, page, sign.y)) : rest ? restStrokes('quarter', rest.x, rest.y) : null);
-  return shape ? { type: 'addStrokes', page, strokes: shape } : { type: 'addStroke', page, stroke: drawn };
+  return shape ? { type: 'addStrokes', page, strokes: shape } : null;
 }
 
 /**
@@ -56,7 +57,7 @@ function middle(s: Stroke): [number, number] {
   return [(x0 + x1) / 2, (y0 + y1) / 2];
 }
 
-/** A pen tap on a PDF away from its staffs: a dot as wide as the pen, where a score would get a note head. */
+/** A tap with the line tool: a dot as wide as the line. */
 export function penDot(page: number, x: number, y: number, width: number): Command {
   return { type: 'addStroke', page, stroke: { width, points: [x, y] } };
 }
