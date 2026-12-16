@@ -153,3 +153,17 @@ export function readLetter(strokes: Stroke[], templates = TEMPLATES): ReadLetter
   const [g0, g1] = glyphSpan(best.glyph);
   return { root: best.glyph.toUpperCase() as Root, x: left, baseline: top + ((1 - g0) / (g1 - g0)) * h, distance };
 }
+
+const MINOR = fontTemplate('m');
+
+/**
+ * True when the strokes look like a small "m" more than like any letter A to G. Used
+ * beside a chord, where an "m" makes the chord minor.
+ */
+export function readsAsM(strokes: Stroke[], templates = TEMPLATES): boolean {
+  const all = strokes.flatMap(s => s.points);
+  if (all.length < 8) return false;
+  const pts = normalize(cloud(strokes.map(s => s.points)));
+  const m = match(pts, MINOR.points);
+  return m <= MAX_DISTANCE && templates.every(t => match(pts, t.points) > m);
+}

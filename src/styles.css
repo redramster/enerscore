@@ -333,6 +333,9 @@ input.invalid { border-color: #c0392b; }
 .barName { font-size: 13px; color: var(--muted); }
 .voltas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .keyName { min-width: 64px !important; }
+.chordRoot { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+.chordRoot .label { font-size: 13px; color: var(--muted); }
+.chordRoot select { height: 40px; min-width: 72px; padding: 0 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); color: inherit; font: inherit; font-size: 17px; font-weight: 600; }
 .bassRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
 .bassRow .label { font-size: 13px; color: var(--muted); margin-right: 4px; }
 .bassRow button { min-width: 40px; height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); font: inherit; font-weight: 600; cursor: pointer; }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import type { RowAction } from '../app/controller';
-import { ACCIDENTALS, MENU_SUFFIXES, ROOTS, type Accidental, type Bass } from '../chords';
+import { ACCIDENTALS, MENU_SUFFIXES, ROOTS, type Accidental, type Bass, type Root } from '../chords';
 import { INTERVALS, intervalBetweenKeys, keyName, transposeKey, type Interval } from '../pitch';
 import type { Entry } from '../library';
 import { DEFAULT_BARS, MAX_BARS, MAX_VOLTA, MIN_BARS, TIME_SIGNATURES, type Arrangement, type BarOptions, type LineOptions } from '../model';
@@ -249,15 +249,17 @@ export function ChordVariationsDialog({
   accidental,
   current,
   bass,
+  onRoot,
   onAccidental,
   onBass,
   onPick,
   onCancel,
 }: {
-  root: string;
+  root: Root;
   accidental: Accidental;
   current: string;
   bass?: Bass;
+  onRoot(r: Root): void;
   onAccidental(a: Accidental): void;
   onBass(b: Bass | null): void;
   onPick(suffix: string): void;
@@ -269,6 +271,16 @@ export function ChordVariationsDialog({
     <Overlay onClose={onCancel}>
       <div className="card">
         <h2>{name + current + slash}</h2>
+        <label className="chordRoot">
+          <span className="label">Chord</span>
+          <select value={root} aria-label="Chord letter" onChange={e => onRoot(e.target.value as Root)}>
+            {ROOTS.map(r => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
+          </select>
+        </label>
         <div className="segmented" role="radiogroup" aria-label="Flat or sharp">
           {ACCIDENTALS.map(a => (
             <button key={a || 'none'} type="button" role="radio" aria-checked={a === accidental} className={a === accidental ? 'on' : undefined} onClick={() => onAccidental(a)}>

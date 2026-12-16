@@ -17,7 +17,8 @@ import { changeSymbol, findSymbolAt } from '../symbols';
 import { nearStaff, penDot, penStroke } from '../pen';
 import { handDrawnStrokes, handDrawnText, scoreKey, transposeReport } from '../transpose';
 import { keyName, type Interval } from '../pitch';
-import { chordStrokes, findChordAt, nextSuffix, placedChords, setAccidental, setBass, setSuffix, type Accidental, type Bass, type PlacedChord } from '../chords';
+import { chordStrokes, findChordAt, placedChords, setAccidental, setBass, setRoot, setSuffix, type Accidental, type Bass, type PlacedChord, type Root } from '../chords';
+import { applyChordMark } from '../chordmarks';
 import { readLetter } from '../letters';
 import type { PageText, Stroke } from '../model';
 import { DEFAULT_TEXT_SIZE_INDEX, moveText, putText, textAt, TEXT_LINE, TEXT_SIZES } from '../texts';
@@ -365,7 +366,8 @@ export class AppController {
   private noteTapped(x: number, y: number, repeat: boolean): void {
     const s = this.score;
     if (!s) return;
-    if (this.toolKind === 'chord') return this.chordTapped(x, y);
+    // A tap on a chord name opens the chord dialog, with the pen too.
+    if (this.toolKind === 'chord' || findChordAt(s.pages[this.pageIndex].strokes, x, y)) return this.chordTapped(x, y);
     const page = this.pageIndex;
     if (s.pdf && !nearStaff(s, page, x, y)) {
       this.history.exec(s, penDot(page, x, y, PEN_WIDTHS[this.penIndex]));
@@ -592,33 +594,55 @@ export class AppController {
     this.readLetterNow();
   }
 
-  /** Reads the letter being written. A letter A to G becomes a typed chord, as one undo step. */
+  /**
+   * Reads what is being written, as one undo step. A flat, sharp or "m" just right of a
+   * chord changes that chord. A letter A to G becomes a typed chord. A letter followed
+   * quickly by a mark becomes a chord with the mark.
+   */
   private readLetterNow(): void {
     const p = this.letter;
     if (!p) return;
     window.clearTimeout(p.timer);
     this.letter = null;
     const s = this.score;
-    const read = s && readLetter(p.strokes);
-    if (!s || !read) return;
-    const strokes = chordStrokes({ root: read.root, suffix: '' }, read.x, read.baseline);
-    if (this.history.replaceLastMany(s, p.commands, { type: 'addStrokes', page: p.page, strokes })) {
+    if (!s) return;
+    const pending = new Set(p.strokes);
+    const base = s.pages[p.page].strokes.filter(st => !pending.has(st));
+    const next = this.readWriting(base, p.strokes);
+    if (!next) return;
+    if (this.history.replaceLastMany(s, p.commands, { type: 'change', page: p.page, before: base, after: next })) {
       this.stage?.redrawInk();
       this.changed();
     }
   }
 
-  /** A tap on a chord's letter changes major, minor, seventh, minor seventh. A tap on the part after the letter opens the variations. */
+  /** The page's strokes (without the written ones) after the written strokes are read, or null when they read as nothing. */
+  private readWriting(base: Stroke[], written: Stroke[]): Stroke[] | null {
+    const marked = applyChordMark(base, written);
+    if (marked) return marked.after;
+    const chordOf = (k: number) => {
+      const read = readLetter(written.slice(0, k));
+      return read && [...base, ...chordStrokes({ root: read.root, suffix: '' }, read.x, read.baseline)];
+    };
+    // A letter and a mark come first: a letter and an "m" together can look like one letter.
+    for (let k = written.length - 1; k >= 1; k--) {
+      const withChord = chordOf(k);
+      const rest = withChord && applyChordMark(withChord, written.slice(k));
+      if (rest) return rest.after;
+    }
+    return chordOf(written.length);
+  }
+
+  /** A tap on a chord opens the chord dialog. */
   private chordTapped(x: number, y: number): void {
     this.finishWriting();
-    const s = this.score!;
-    const page = this.pageIndex;
-    const strokes = s.pages[page].strokes;
-    const hit = findChordAt(strokes, x, y);
-    if (!hit) return;
-    if (hit.on === 'suffix' && hit.chord.suffix) return this.openDialog({ kind: 'chordVariations', page, chord: hit.chord });
-    this.history.exec(s, { type: 'change', page, before: strokes.slice(), after: setSuffix(strokes, hit.chord, nextSuffix(hit.chord.suffix)) });
-    this.changed();
+    const hit = findChordAt(this.score!.pages[this.pageIndex].strokes, x, y);
+    if (hit) this.openDialog({ kind: 'chordVariations', page: this.pageIndex, chord: hit.chord });
+  }
+
+  /** The letter in the chord dialog. The dialog stays open. */
+  setChordRoot(root: Root): void {
+    this.changeChordInMenu(chord => (chord.root === root ? null : strokes => setRoot(strokes, chord, root)));
   }
 
   /** The choice in the variations menu. */

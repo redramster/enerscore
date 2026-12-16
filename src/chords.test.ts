@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACCIDENTALS, chordName, chordStrokes, findChordAt, MENU_SUFFIXES, nextSuffix, placedChords, ROOTS, setAccidental, setBass, setSuffix } from './chords';
+import { ACCIDENTALS, chordName, chordStrokes, findChordAt, isMinor, MENU_SUFFIXES, minorOf, placedChords, ROOTS, setAccidental, setBass, setSuffix } from './chords';
 import { hasGlyph } from './glyphs';
 import { createScore, parseScore, serializeScore, type Stroke } from './model';
 
@@ -49,10 +49,10 @@ describe('tap on a chord', () => {
     expect(findChordAt(strokes, c.right + 5, Y)).toBeNull();
   });
 
-  it('goes major, minor, seventh, minor seventh, major', () => {
-    expect(['', 'm', '7', 'm7'].map(nextSuffix)).toEqual(['m', '7', 'm7', '']);
-    expect(nextSuffix('maj7')).toBe('');
-    expect(nextSuffix('9')).toBe('');
+  it('makes the minor form of a suffix', () => {
+    expect(['', '7', '6', 'maj7', 'sus4', 'm', 'm7', 'm(maj7)'].map(minorOf)).toEqual(['m', 'm7', 'm6', 'm', 'm', 'm', 'm7', 'm(maj7)']);
+    expect(isMinor('maj7')).toBe(false);
+    expect(isMinor('m7♭5')).toBe(true);
   });
 
   it('tells a tap on the "m" of a minor chord as a tap on the suffix', () => {

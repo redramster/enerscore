@@ -15,10 +15,7 @@ export const ROOTS: Root[] = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
 export type Accidental = '' | '♭' | '♯';
 export const ACCIDENTALS: Accidental[] = ['', '♭', '♯'];
 
-/** A tap on the letter goes major, minor, seventh, minor seventh, and back. */
-const CYCLE = ['', 'm', '7', 'm7'];
-
-/** The choices that a tap on the part after the letter offers. "" is the major chord. */
+/** The choices that the chord dialog offers. "" is the major chord. */
 export const MENU_SUFFIXES = [
   '', 'm', '7', 'maj7', 'm7', '6', 'm6', '9', 'maj9', 'm9', '11', 'm11', '13', 'maj13', 'add9', '6/9',
   '5', 'sus2', 'sus4', '7sus4', '7♭5', '7♯5', '7♭9', '7♯9', '7♯11', '9♯11', 'maj7♯11', '7♭13', '13♭9', '7♯5♯9', '7alt',
@@ -53,10 +50,15 @@ export function chordName(c: Chord): string {
   return c.root + (c.accidental ?? '') + c.suffix + (c.bass ? `/${c.bass.root}${c.bass.accidental ?? ''}` : '');
 }
 
-/** The suffix after a tap on the letter. A suffix outside the cycle goes back to major. */
-export function nextSuffix(suffix: string): string {
-  const i = CYCLE.indexOf(suffix);
-  return i < 0 ? '' : CYCLE[(i + 1) % CYCLE.length];
+/** True when the suffix makes a minor chord: m, m7, m(maj7) and the like, but not maj7. */
+export function isMinor(suffix: string): boolean {
+  return suffix.startsWith('m') && !suffix.startsWith('maj');
+}
+
+/** The minor form of a suffix: m for a major chord, m7 for 7, and m when the dialog has no minor form of it. */
+export function minorOf(suffix: string): string {
+  if (isMinor(suffix)) return suffix;
+  return suffix && MENU_SUFFIXES.includes('m' + suffix) ? 'm' + suffix : 'm';
 }
 
 /** A letter with its flat or sharp, at a size: the strokes, and where the next text starts. */
@@ -211,11 +213,38 @@ export function findChordAt(strokes: Stroke[], tx: number, ty: number): ChordTap
   return null;
 }
 
+/** How far right of a chord a mark drawn for it may start, and how far above or below it may reach. */
+const BESIDE = 1.5 * ROOT_SIZE;
+
+/**
+ * The placed chord that drawn strokes stand right of: they start after the chord's letter,
+ * at most BESIDE after its end, and overlap it from above to below. The nearest such
+ * chord, or null.
+ */
+export function chordBeside(strokes: Stroke[], drawn: Stroke[]): PlacedChord | null {
+  const xs = drawn.flatMap(d => d.points.filter((_, i) => i % 2 === 0));
+  const ys = drawn.flatMap(d => d.points.filter((_, i) => i % 2 === 1));
+  if (!xs.length) return null;
+  const [left, top, bottom] = [Math.min(...xs), Math.min(...ys), Math.max(...ys)];
+  let best: PlacedChord | null = null;
+  for (const c of placedChords(strokes)) {
+    if (left < c.x + 0.5 * (c.rootRight - c.x) || left > c.right + BESIDE) continue;
+    if (bottom < c.top - 0.5 * ROOT_SIZE || top > c.bottom + 0.5 * ROOT_SIZE) continue;
+    if (!best || Math.abs(left - c.right) < Math.abs(left - best.right)) best = c;
+  }
+  return best;
+}
+
 const asChord = (c: PlacedChord): Chord => ({ root: c.root, accidental: c.accidental, suffix: c.suffix, ...(c.bass ? { bass: c.bass } : {}) });
 
 /** The page's strokes with the chord's suffix changed, in the same place in the list. */
 export function setSuffix(strokes: Stroke[], c: PlacedChord, suffix: string): Stroke[] {
   return replaceChord(strokes, c, { ...asChord(c), suffix });
+}
+
+/** The page's strokes with the chord's letter changed. Its flat or sharp, suffix and bass stay. */
+export function setRoot(strokes: Stroke[], c: PlacedChord, root: Root): Stroke[] {
+  return replaceChord(strokes, c, { ...asChord(c), root });
 }
 
 /** The page's strokes with the chord's flat or sharp changed, in the same place in the list. */
