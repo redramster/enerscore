@@ -435,6 +435,9 @@ export class AppController {
       if (note) return { note, tip: null, places: note.moving };
       const tip = stemTipAt(strokes, x, y);
       if (tip) return { note: null, tip, places: [] };
+      // A rest or a loose sign moves as it is, like a chord name.
+      const symbol = findSymbolAt(strokes, x, y);
+      if (symbol) return { note: null, tip: null, places: Array.from({ length: symbol.count }, (_, k) => symbol.start + k) };
     }
     const hit = findChordAt(strokes, x, y);
     if (!hit) return null;
@@ -482,7 +485,7 @@ export class AppController {
     return shiftStrokes(p.before, p.places, p.dx, p.dy);
   }
 
-  /** A note lands on the nearest line or space, a stem tip or a chord name where it is. One undo puts it back. */
+  /** A note lands on the nearest line or space. A stem tip, a rest, a sign or a chord name lands where it is. One undo puts it back. */
   private dropPicked(): void {
     const p = this.picked;
     this.picked = null;

@@ -182,6 +182,42 @@ describe('stems of any length', () => {
     expect(onBeam(page, middle)).toBeLessThan(0.01);
   });
 
+  const beamOver = (page: Stroke[]) => {
+    const stems = placedStems(page);
+    const [a, b] = [stems[0], stems.at(-1)!];
+    const s = { ...score, pages: [{ ...score.pages[0], strokes: page }] };
+    const cmd = penStroke(s, 0, { width: 0.6, points: [a.x, a.tipY, (a.x + b.x) / 2, (a.tipY + b.tipY) / 2, b.x, b.tipY] });
+    expect(cmd!.type).toBe('change');
+    return (cmd as { after: Stroke[] }).after;
+  };
+
+  it('joins a middle stem that ends far from the beam', () => {
+    const page = beamOver([other, ...stemmedTo(80, top + 6, top - 1), ...stemmedTo(86, top + 7, top + 3.5), ...stemmedTo(92, top + 5, top - 2)]);
+    const middle = placedStems(page).find(st => Math.abs(st.x - 87) < 1)!;
+    expect(onBeam(page, middle)).toBeLessThan(0.01);
+  });
+
+  it('gives a stem up to the beam to a note between with no stem', () => {
+    const page = beamOver([other, ...stemmedTo(80, top + 6, top - 1), ...noteStrokes('filled', 86, top + 7), ...stemmedTo(92, top + 5, top - 2)]);
+    const stems = placedStems(page);
+    expect(stems).toHaveLength(3);
+    const middle = stems.find(st => Math.abs(st.x - 87) < 1)!;
+    expect(middle.up).toBe(true);
+    expect(onBeam(page, middle)).toBeLessThan(0.01);
+    expect(noteParts(page, score, 0, 86, top + 7)!.stem?.index).toBe(middle.index);
+  });
+
+  it('keeps the stem of a middle note on the beam when that note moves', () => {
+    const strokes = threeBeamed();
+    const parts = noteParts(strokes, score, 0, 86, top + 7)!;
+    expect(parts.under).not.toBeNull();
+    for (const after of [moveNote(strokes, parts, 0.4, -2.3), dropNote(strokes, parts, 0.4, -2.3, score, 0)]) {
+      const middle = placedStems(after).find(st => Math.abs(st.x - 87.4) < 1)!;
+      expect(onBeam(after, middle)).toBeLessThan(0.01);
+      expect(placedBeams(after)).toHaveLength(1);
+    }
+  });
+
   it('keeps the stems between on the beam when an end note moves', () => {
     const strokes = threeBeamed();
     const parts = noteParts(strokes, score, 0, 92, top + 5)!;

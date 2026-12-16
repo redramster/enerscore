@@ -7,7 +7,7 @@
  * Moving the tip of a placed stem makes the stem longer or shorter. Its flags and beams
  * follow the tip.
  */
-import { beamStrokes, placedBeams, stemsBetween, stemToLine } from './beams';
+import { beamStrokes, placedBeams, stemsBetween, stemToLine, tipLineAt } from './beams';
 import { flagsOf, flagStroke, placedStems, type Stem } from './flags';
 import { ledgerLines, snapToStave, STAVE_SPACE as S } from './layout';
 import type { Score, Stroke } from './model';
@@ -29,6 +29,8 @@ export interface NoteParts {
   stem: Stem | null;
   /** The beams on its stem. */
   beams: BeamOn[];
+  /** The two end stems of the beam that holds its stem from between them, or null. */
+  under: { left: Stem; right: Stem } | null;
 }
 
 /** Beams on a stem: their places in the stroke list, from the one at the tips, the stem at the other end, and the stems between whose tips are on the beam. */
@@ -59,10 +61,13 @@ export function noteParts(strokes: Stroke[], score: Score, pageIndex: number, x:
     }
   }
   const beams = stem ? beamsOn(strokes, stem) : [];
+  const stems = placedStems(strokes);
+  const holding = stem && placedBeams(strokes).find(b => stemsBetween(stems, b.left, b.right, SAME).some(st => st.index === stem!.index));
+  const under = holding ? { left: holding.left, right: holding.right } : null;
   const ledgers = ledgerLines(score, pageIndex, note.x, note.y)
     .map(want => strokes.findIndex(s => same(s, want)))
     .filter(i => i >= 0);
-  return { x: note.x, y: note.y, moving, ledgers, head: note.head, stem, beams };
+  return { x: note.x, y: note.y, moving, ledgers, head: note.head, stem, beams, under };
 }
 
 function beamsOn(strokes: Stroke[], stem: Stem): BeamOn[] {
@@ -88,6 +93,16 @@ function beamsFollow(strokes: Stroke[], moved: Stem, beams: BeamOn[]): Map<numbe
 /** The beams on the note's stem after the stem moved by (dx, dy), and the stems between, by their places in the stroke list. */
 function movedBeams(strokes: Stroke[], parts: NoteParts, dx: number, dy: number): Map<number, Stroke> {
   if (!parts.stem) return new Map();
+  if (parts.under) {
+    // A note under a beam keeps its stem on the beam: the stem gets longer or shorter.
+    const { left, right } = parts.under;
+    const x = parts.stem.x + dx;
+    const joinY = parts.stem.joinY + dy;
+    const tipY = Math.round(tipLineAt(left, right, x) * 100) / 100;
+    const length = parts.stem.up ? joinY - tipY : tipY - joinY;
+    if (x <= left.x || x >= right.x || length <= 0) return new Map();
+    return new Map([[parts.stem.index, { width: strokes[parts.stem.index].width, points: [x, joinY, x, tipY] }]]);
+  }
   const stem = { ...parts.stem, x: parts.stem.x + dx, joinY: parts.stem.joinY + dy, tipY: parts.stem.tipY + dy };
   return beamsFollow(strokes, stem, parts.beams);
 }

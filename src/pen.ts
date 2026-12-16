@@ -20,10 +20,10 @@ export function penStroke(score: Score, page: number, drawn: Stroke): Command | 
   if (stem) return { type: 'addStroke', page, stroke: stemToBeam(stem, pageStrokes) };
   const beam = beamFor(drawn, pageStrokes);
   if (beam) {
-    // Stems between the two that end near the new beam are joined to it.
+    // The notes between the two are held by the new beam: their stems reach it.
     const ends = beamEnds(beam, pageStrokes)!;
     const joined = joinStemsToBeam(pageStrokes, ...ends);
-    if (joined.some((s, i) => s !== pageStrokes[i])) return { type: 'change', page, before: pageStrokes.slice(), after: [...joined, beam] };
+    if (joined.length !== pageStrokes.length || joined.some((s, i) => s !== pageStrokes[i])) return { type: 'change', page, before: pageStrokes.slice(), after: [...joined, beam] };
     return { type: 'addStroke', page, stroke: beam };
   }
   const arc = arcFor(drawn, pageStrokes);

@@ -9,7 +9,8 @@ import { placedStems, type Stem } from './flags';
 import { STAVE_SPACE as S } from './layout';
 import type { Stroke } from './model';
 import { pointsOf, toSegment } from './shape';
-import { LONGEST_STEM, SHORTEST_STEM, STEM_WIDTH } from './stems';
+import { FILLED_WIDTH, findHead } from './notes';
+import { joint, STEM_WIDTH } from './stems';
 
 const BEAM_WIDTH = 0.5 * S;
 /**
@@ -61,19 +62,54 @@ export function stemsBetween(stems: Stem[], a: Stem, b: Stem, reach: number): St
   );
 }
 
-/** A stem's stroke with its tip on the line of the tips of stems a and b, or null when that would make it too short or too long. */
-export function stemToLine(stroke: Stroke, stem: Stem, a: Stem, b: Stem): Stroke | null {
-  const tipY = Math.round(tipLineAt(a, b, stem.x) * 100) / 100;
-  const length = stem.up ? stem.joinY - tipY : tipY - stem.joinY;
-  if (length < SHORTEST_STEM || length > LONGEST_STEM) return null;
-  const [x, joinY, x2] = stroke.points;
-  return { width: stroke.width, points: [x, joinY, x2, tipY] };
+/**
+ * How long a stem under a beam may be. A beam over a wide leap needs longer stems than a
+ * lone note, so these limits are wider than the ones for a drawn stem. They keep a note of
+ * another staff, or a note above an up beam, from being joined.
+ */
+const SHORTEST_UNDER_BEAM = 1 * S;
+const LONGEST_UNDER_BEAM = 10 * S;
+
+/** The tip on the line of the tips of stems a and b for a stem that joins its head at (x, joinY), or null when the stem would be too short or too long. */
+function tipOnLine(x: number, joinY: number, up: boolean, a: Stem, b: Stem): number | null {
+  const tipY = Math.round(tipLineAt(a, b, x) * 100) / 100;
+  const length = up ? joinY - tipY : tipY - joinY;
+  return length < SHORTEST_UNDER_BEAM || length > LONGEST_UNDER_BEAM ? null : tipY;
 }
 
-/** The page's strokes with the stems between a and b that end near their beam joined to it. */
+/** A stem's stroke with its tip on the line of the tips of stems a and b, or null when that would make it too short or too long. */
+export function stemToLine(stroke: Stroke, stem: Stem, a: Stem, b: Stem): Stroke | null {
+  const [x, joinY, x2] = stroke.points;
+  const tipY = tipOnLine(x, joinY, stem.up, a, b);
+  return tipY === null ? null : { width: stroke.width, points: [x, joinY, x2, tipY] };
+}
+
+/** How near a stem's line a head must be to count as that stem's note: the second head of a chord. */
+const ON_STEM = 0.1;
+
+/**
+ * The page's strokes with every note between stems a and b held by their beam: the stems
+ * between, on the beam's side, reach the beam at any length they had. A filled head
+ * between them with no stem gets one up to the beam. New stems come after the other strokes.
+ */
 export function joinStemsToBeam(strokes: Stroke[], a: Stem, b: Stem): Stroke[] {
   const out = strokes.slice();
-  for (const stem of stemsBetween(placedStems(strokes), a, b, MEET)) out[stem.index] = stemToLine(strokes[stem.index], stem, a, b) ?? out[stem.index];
+  const stems = placedStems(strokes);
+  for (const stem of stemsBetween(stems, a, b, Infinity)) out[stem.index] = stemToLine(strokes[stem.index], stem, a, b) ?? out[stem.index];
+  const [left, right] = a.x <= b.x ? [a, b] : [b, a];
+  for (const s of strokes) {
+    const h = findHead(s);
+    if (!h || s.width !== FILLED_WIDTH) continue;
+    const hasStem = [true, false].some(up => {
+      const j = joint(h, up);
+      return stems.some(st => Math.abs(st.x - j.x) <= ON_STEM && j.y >= Math.min(st.joinY, st.tipY) - S && j.y <= Math.max(st.joinY, st.tipY) + S);
+    });
+    if (hasStem) continue;
+    const j = joint(h, a.up);
+    if (j.x <= left.x + SAME || j.x >= right.x - SAME) continue;
+    const tipY = tipOnLine(j.x, j.y, a.up, a, b);
+    if (tipY !== null) out.push({ width: STEM_WIDTH, points: [Math.round(j.x * 100) / 100, Math.round(j.y * 100) / 100, Math.round(j.x * 100) / 100, tipY] });
+  }
   return out;
 }
 

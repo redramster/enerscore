@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { AppController } from '../app/controller';
 import { AppContext, useApp } from './context';
 import {
@@ -39,18 +39,7 @@ function Shell() {
               </svg>
             </div>
             {view.lineButtons.map(b => (
-              <button
-                key={b.line}
-                type="button"
-                className="lineBtn"
-                data-no-ink
-                title={`Line ${b.line + 1} options`}
-                aria-label={`Line ${b.line + 1} options`}
-                style={{ left: `${(b.x / PAGE_W) * 100}%`, top: `${(b.y / PAGE_H) * 100}%` }}
-                onClick={() => app.openLineOptions(b.line)}
-              >
-                {Icons.more}
-              </button>
+              <LineButton key={b.line} line={b.line} x={b.x} y={b.y} onOpen={() => app.openLineOptions(b.line)} />
             ))}
           </div>
         </div>
@@ -178,4 +167,36 @@ function Dialogs() {
     default:
       return null;
   }
+}
+
+/**
+ * A line's options button. It opens on the lift of the finger, pen or mouse: iPad Safari
+ * can take a Pencil tap on a small button for a hover only and send no click. The touch
+ * does not make a click either, so the click cannot land in the dialog that opens.
+ * A click from the keyboard still opens it.
+ */
+function LineButton({ line, x, y, onOpen }: { line: number; x: number; y: number; onOpen(): void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const el = ref.current!;
+    // React listens to touchstart as passive, so it cannot stop the click.
+    const noClick = (e: TouchEvent) => e.preventDefault();
+    el.addEventListener('touchstart', noClick, { passive: false });
+    return () => el.removeEventListener('touchstart', noClick);
+  }, []);
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className="lineBtn"
+      data-no-ink
+      title={`Line ${line + 1} options`}
+      aria-label={`Line ${line + 1} options`}
+      style={{ left: `${(x / PAGE_W) * 100}%`, top: `${(y / PAGE_H) * 100}%` }}
+      onPointerUp={e => e.button === 0 && onOpen()}
+      onClick={e => e.detail === 0 && onOpen()}
+    >
+      {Icons.more}
+    </button>
+  );
 }
