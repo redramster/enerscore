@@ -1,10 +1,11 @@
 /**
  * Marks drawn with the chords tool just right of a placed chord change that chord: a
  * flat ("b") or a sharp ("#", or a box in one stroke) goes on its letter, and a small
- * "m" makes it minor. Sizes are page units (mm).
+ * "m" makes it minor. A "b" is found by its shape, or as the closest match to the
+ * font's "b" among the letters. Sizes are page units (mm).
  */
 import { chordBeside, minorOf, setAccidental, setSuffix, type PlacedChord } from './chords';
-import { readsAsM } from './letters';
+import { readMark } from './letters';
 import type { Stroke } from './model';
 import { pointsOf } from './shape';
 import { recognizeSign } from './signs';
@@ -41,7 +42,7 @@ export function readChordMark(drawn: Stroke[]): ChordMark | null {
   const joined: Stroke = { width: drawn[0]?.width ?? 0, points: drawn.flatMap(d => d.points) };
   const sign = drawn.length <= 2 ? recognizeSign(joined) : null;
   if (sign?.kind === 'flat' || sign?.kind === 'sharp') return sign.kind;
-  return readsAsM(drawn) ? 'minor' : null;
+  return readMark(drawn);
 }
 
 /** The chord that drawn strokes mark, and the page's strokes with the mark applied. Null when they mark no chord. */

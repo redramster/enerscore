@@ -1,5 +1,5 @@
 /**
- * Reads a handwritten letter A to G (capital or small) from one or more strokes, with
+ * Reads a handwritten letter A to G (capital, or small but for b) from one or more strokes, with
  * the $P point-cloud recognizer (Vatavu, Anthony and Wobbrock, 2012). It compares the
  * strokes, as a cloud of points, with templates: the chord font's letters and letters
  * drawn by hand in the app. Stroke order and direction do not matter.
@@ -91,7 +91,8 @@ interface Template {
   points: CP[];
 }
 
-const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'a', 'b', 'c', 'd', 'e', 'f', 'g'];
+/** No small b: a "b" is a flat, so it is never read as the chord B. */
+const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'a', 'c', 'd', 'e', 'f', 'g'];
 
 const fontTemplate = (ch: string): Template => ({ glyph: ch, points: normalize(cloud(glyphPaths(ch).map(path => path.flat()))) });
 
@@ -140,6 +141,8 @@ export function readLetter(strokes: Stroke[], templates = TEMPLATES): ReadLetter
   if (ink > 6 * (w + h)) return null;
 
   const pts = normalize(cloud(strokes.map(s => s.points)));
+  // Strokes that look most like a "b" are a flat, not a letter.
+  const flat = match(pts, FLAT.points);
   let best: Template | null = null;
   let distance = Infinity;
   for (const t of templates) {
@@ -149,21 +152,25 @@ export function readLetter(strokes: Stroke[], templates = TEMPLATES): ReadLetter
       best = t;
     }
   }
-  if (!best || distance > MAX_DISTANCE) return null;
+  if (!best || distance > MAX_DISTANCE || flat < distance) return null;
   const [g0, g1] = glyphSpan(best.glyph);
   return { root: best.glyph.toUpperCase() as Root, x: left, baseline: top + ((1 - g0) / (g1 - g0)) * h, distance };
 }
 
+const FLAT = fontTemplate('b');
 const MINOR = fontTemplate('m');
 
 /**
- * True when the strokes look like a small "m" more than like any letter A to G. Used
- * beside a chord, where an "m" makes the chord minor.
+ * The mark that the strokes look like beside a chord: a "b" (a flat) or a small "m"
+ * (minor), when it fits better than any letter A to G. Null for anything else.
  */
-export function readsAsM(strokes: Stroke[], templates = TEMPLATES): boolean {
+export function readMark(strokes: Stroke[], templates = TEMPLATES): 'flat' | 'minor' | null {
   const all = strokes.flatMap(s => s.points);
-  if (all.length < 8) return false;
+  if (all.length < 8) return null;
   const pts = normalize(cloud(strokes.map(s => s.points)));
-  const m = match(pts, MINOR.points);
-  return m <= MAX_DISTANCE && templates.every(t => match(pts, t.points) > m);
+  const flat = match(pts, FLAT.points);
+  const minor = match(pts, MINOR.points);
+  const best = Math.min(flat, minor);
+  if (best > MAX_DISTANCE || templates.some(t => match(pts, t.points) <= best)) return null;
+  return flat <= minor ? 'flat' : 'minor';
 }

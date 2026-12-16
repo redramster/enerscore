@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { applyChordMark, readChordMark } from './chordmarks';
 import { chordStrokes, placedChords } from './chords';
+import { readLetter, readMark } from './letters';
 import type { Stroke } from './model';
 
 const X = 40;
@@ -58,6 +59,20 @@ describe('readChordMark', () => {
     expect(readChordMark(hash(X, Y))).toBe('sharp');
     expect(readChordMark([stroke([X, Y], [X + 3, Y], [X + 3, Y + 3], [X, Y + 3], [X, Y])])).toBe('sharp');
     expect(readChordMark([em(X, Y)])).toBe('minor');
+  });
+
+  it('reads a loose "b" as a flat and never as the letter B', () => {
+    // A slanted stem and a bowl that stops short of the stem.
+    const loose = curve(t => {
+      if (t < 0.45) return [X + 0.4 - (t / 0.45) * 0.4, Y + (t / 0.45) * 4.6];
+      const a = Math.PI * 0.8 - ((t - 0.45) / 0.55) * 1.55 * Math.PI;
+      return [X + 1.2 + 1.2 * Math.cos(a), Y + 3.4 + 1.1 * Math.sin(a)];
+    });
+    expect(readChordMark([loose])).toBe('flat');
+    expect(readLetter([loose])).toBeNull();
+    expect(readLetter([flat(X, Y)])).toBeNull();
+    // Found by matching alone, without the exact flat shape.
+    expect(readMark([loose])).toBe('flat');
   });
 
   it('reads a plain line or a scribble as nothing', () => {

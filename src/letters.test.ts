@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { glyphPaths } from './glyphs';
 import drawn from './letters.drawn.json';
-import { readLetter } from './letters';
+import { readLetter, readMark } from './letters';
 import type { Stroke } from './model';
 
 const samples = (drawn as { char: string; strokes: number[][] }[]).map((d, i) => ({ i, char: d.char, strokes: d.strokes.map(points => ({ width: 0.6, points })) as Stroke[] }));
@@ -24,7 +24,7 @@ describe('readLetter', () => {
   });
 
   it('reads the font letters, scaled and moved', () => {
-    for (const ch of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'a', 'b', 'd', 'g']) {
+    for (const ch of ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'a', 'd', 'g']) {
       const strokes = glyphPaths(ch).map(path => ({ width: 0.6, points: path.flatMap(([x, y]) => [50 + x * 6, 80 + y * 6]) }));
       expect(readLetter(strokes)?.root).toBe(ch.toUpperCase());
     }
@@ -39,6 +39,16 @@ describe('readLetter', () => {
     const r = readLetter(g.strokes)!;
     expect(r.baseline).toBeLessThan(Math.max(...gy) - 2);
     expect(r.baseline).toBeGreaterThan(Math.min(...gy));
+  });
+
+  it('reads a small b as no letter, and as a flat beside a chord', () => {
+    const b = glyphPaths('b').map(path => ({ width: 0.6, points: path.flatMap(([x, y]) => [50 + x * 6, 80 + y * 6]) }));
+    expect(readLetter(b)).toBeNull();
+    expect(readMark(b)).toBe('flat');
+    const m = glyphPaths('m').map(path => ({ width: 0.6, points: path.flatMap(([x, y]) => [50 + x * 6, 80 + y * 6]) }));
+    expect(readMark(m)).toBe('minor');
+    const B = glyphPaths('B').map(path => ({ width: 0.6, points: path.flatMap(([x, y]) => [50 + x * 6, 80 + y * 6]) }));
+    expect(readMark(B)).toBeNull();
   });
 
   it('reads nothing from a dot, a long line or a scribble', () => {
