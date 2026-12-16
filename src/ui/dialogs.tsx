@@ -269,24 +269,26 @@ export function ChordVariationsDialog({
   const slash = bass ? `/${bass.root}${bass.accidental ?? ''}` : '';
   return (
     <Overlay onClose={onCancel}>
-      <div className="card">
+      <div className="card chordCard">
         <h2>{name + current + slash}</h2>
-        <label className="chordRoot">
-          <span className="label">Chord</span>
-          <select value={root} aria-label="Chord letter" onChange={e => onRoot(e.target.value as Root)}>
-            {ROOTS.map(r => (
-              <option key={r} value={r}>
-                {r}
-              </option>
+        <div className="chordTop">
+          <label className="chordRoot">
+            <span className="label">Chord</span>
+            <select value={root} aria-label="Chord letter" onChange={e => onRoot(e.target.value as Root)}>
+              {ROOTS.map(r => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="segmented" role="radiogroup" aria-label="Flat or sharp">
+            {ACCIDENTALS.map(a => (
+              <button key={a || 'none'} type="button" role="radio" aria-checked={a === accidental} className={a === accidental ? 'on' : undefined} onClick={() => onAccidental(a)}>
+                {ACCIDENTAL_LABELS[a]}
+              </button>
             ))}
-          </select>
-        </label>
-        <div className="segmented" role="radiogroup" aria-label="Flat or sharp">
-          {ACCIDENTALS.map(a => (
-            <button key={a || 'none'} type="button" role="radio" aria-checked={a === accidental} className={a === accidental ? 'on' : undefined} onClick={() => onAccidental(a)}>
-              {ACCIDENTAL_LABELS[a]}
-            </button>
-          ))}
+          </div>
         </div>
         <div className="bassRow" role="radiogroup" aria-label="Bass note">
           <span className="label">Bass</span>

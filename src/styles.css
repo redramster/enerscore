@@ -339,12 +339,30 @@ input.invalid { border-color: #c0392b; }
 .barName { font-size: 13px; color: var(--muted); }
 .voltas { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
 .keyName { min-width: 64px !important; }
-.chordRoot { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+/* The chord dialog uses a wide card: the letter and flat or sharp share a line, the bass letters share a line. */
+.chordCard { max-width: 640px; }
+.chordCard .numbers { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.chordCard .numbers button { padding: 0 2px; white-space: nowrap; }
+@media (max-width: 560px) {
+  .chordCard .numbers { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .chordTop { flex-wrap: wrap; }
+  .chordCard .chordTop .segmented { flex-basis: 100%; }
+  .chordCard .bassRow button { flex: 0 0 auto; }
+}
+.chordTop { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+.chordTop .segmented { flex: 1; margin-top: 0; }
+.chordRoot { display: flex; align-items: center; gap: 10px; }
 .chordRoot .label { font-size: 13px; color: var(--muted); }
-.chordRoot select { height: 40px; min-width: 72px; padding: 0 10px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel); color: inherit; font: inherit; font-size: 17px; font-weight: 600; }
+/* Our own chevron: Safari's native one sits apart from the letter in a tall box. */
+.chordRoot select {
+  appearance: none; -webkit-appearance: none;
+  height: 42px; min-width: 76px; padding: 0 34px 0 14px;
+  border: 1px solid var(--line); border-radius: 5px; color: inherit; font: inherit; font-size: 17px; font-weight: 600;
+  background: var(--panel) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%236e6e73' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center;
+}
 .bassRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
 .bassRow .label { font-size: 13px; color: var(--muted); margin-right: 4px; }
-.bassRow button { min-width: 40px; height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); font: inherit; font-weight: 600; cursor: pointer; }
+.bassRow button { flex: 1 0 auto; min-width: 40px; height: 36px; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); font: inherit; font-weight: 600; cursor: pointer; }
 .bassRow button.on { background: var(--select-bg); color: var(--select-ink); border-color: var(--select-line); }
 
 /* ---------- full screen ---------- */
