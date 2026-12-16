@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { changeFlags, findStemAt, placedStems } from './flags';
 import { layout, ledgerLines } from './layout';
 import { createScore, type Stroke } from './model';
+import { beamFor, changeBeams, placedBeams } from './beams';
 import { dropNote, moveNote, noteParts, shiftStrokes } from './notemove';
 import { chordName, chordStrokes, placedChords } from './chords';
 import { findHead, findNoteAt, noteStrokes } from './notes';
@@ -81,5 +82,52 @@ describe('moving a chord name', () => {
     expect(chordName(m)).toBe('B♭m7/F');
     expect(m.x).toBeCloseTo(62.35, 1);
     expect(m.y).toBeCloseTo(26.79, 1);
+  });
+});
+
+describe('moving a beamed note', () => {
+  /** Two notes with up stems, joined by a beam drawn from tip to tip, and a second beam added with a tap. */
+  function beamed(): Stroke[] {
+    const stemmed = (x: number, y: number) => {
+      const head = noteStrokes('filled', x, y);
+      const line: Stroke = { width: 0.6, points: [] };
+      for (let i = 0; i <= 10; i++) line.points.push(x + 1.2, y - i * 0.7);
+      return [...head, stemFor(line, head)!];
+    };
+    const page = [other, ...stemmed(80, top + 6), ...stemmed(92, top + 5)];
+    const [a, b] = placedStems(page);
+    const beam = beamFor({ width: 0.6, points: [a.x, a.tipY, (a.x + b.x) / 2, (a.tipY + b.tipY) / 2, b.x, b.tipY] }, page)!;
+    const one = [...page, beam];
+    return changeBeams(one, placedBeams(one)[0]);
+  }
+
+  it('keeps both beams on the stem tips while the note moves', () => {
+    const strokes = beamed();
+    const parts = noteParts(strokes, score, 0, 92, top + 5)!;
+    const moved = moveNote(strokes, parts, 3, -2);
+    const [beam] = placedBeams(moved);
+    expect(beam.beams).toBe(2);
+    expect(beam.right.x).toBeCloseTo(placedStems(strokes)[1].x + 3);
+    expect(beam.right.tipY).toBeCloseTo(placedStems(strokes)[1].tipY - 2);
+    expect(moved[0]).toBe(strokes[0]);
+  });
+
+  it('puts the beams on the new stem tip when the note is dropped', () => {
+    const strokes = beamed();
+    const parts = noteParts(strokes, score, 0, 80, top + 6)!;
+    const dropped = dropNote(strokes, parts, -2, -3.2, score, 0);
+    const [beam] = placedBeams(dropped);
+    expect(beam.beams).toBe(2);
+    expect(heads(dropped).map(h => h.y)).toContain(top + 3);
+    expect(beam.left.tipY).toBeCloseTo(placedStems(strokes)[0].tipY - 3);
+    expect(dropped).toHaveLength(strokes.length);
+  });
+
+  it('keeps the beam when the note moves past the other stem', () => {
+    const strokes = beamed();
+    const parts = noteParts(strokes, score, 0, 80, top + 6)!;
+    const [beam] = placedBeams(dropNote(strokes, parts, 20, 0, score, 0));
+    expect(beam.beams).toBe(2);
+    expect(beam.left.x).toBeLessThan(beam.right.x);
   });
 });

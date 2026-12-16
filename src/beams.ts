@@ -38,6 +38,12 @@ function beamLine(left: Stem, right: Stem, k: number): Stroke {
   return { width: BEAM_WIDTH, points: [left.x + INSET, y(left), right.x - INSET, y(right)] };
 }
 
+/** The beams between two stems, from the one at the tips toward the note heads. The left stem is the one further left. */
+export function beamStrokes(a: Stem, b: Stem, count: number): Stroke[] {
+  const [left, right] = a.x <= b.x ? [a, b] : [b, a];
+  return Array.from({ length: count }, (_, k) => beamLine(left, right, k));
+}
+
 function same(a: Stroke, b: Stroke): boolean {
   return a.width === b.width && a.points.length === b.points.length && a.points.every((v, i) => Math.abs(v - b.points[i]) <= SAME);
 }
