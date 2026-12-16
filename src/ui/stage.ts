@@ -391,7 +391,7 @@ export class Stage {
       if (this.press && this.host.tool().kind === 'text') {
         const [px, py] = this.toPage(e);
         this.press.travel = Math.max(this.press.travel, Math.hypot(px - this.press.x, py - this.press.y));
-        if (this.textDrag && this.press.travel > 0) {
+        if (this.textDrag) {
           this.showDragIcon(px, py);
           this.host.dragText(this.textDrag.at, px - this.textDrag.x, py - this.textDrag.y);
           this.redrawInkSoon();
@@ -401,7 +401,7 @@ export class Stage {
       if (this.drag) {
         const [px, py] = this.toPage(e);
         if (this.press) this.press.travel = Math.max(this.press.travel, Math.hypot(px - this.press.x, py - this.press.y));
-        if (px !== this.drag.x || py !== this.drag.y) this.showDragIcon(px, py);
+        this.showDragIcon(px, py);
         this.host.dragPicked(px - this.drag.x, py - this.drag.y);
         this.redrawInkSoon();
         return;
@@ -483,10 +483,12 @@ export class Stage {
     if (tool.kind === 'text') {
       const at = this.host.textAt(px, py);
       this.textDrag = at === null ? null : { at, x: px, y: py };
+      if (this.textDrag) this.showDragIcon(px, py);
     } else if (tool.kind === 'pen') {
       // A chord's box draws nothing: a press there takes the chord.
       if (this.host.grabChord(px, py)) {
         this.drag = { x: px, y: py, grabbed: true };
+        this.showDragIcon(px, py);
         return;
       }
       if (this.host.canPickUp(px, py)) this.hold = { timer: window.setTimeout(() => this.pickUp(), HOLD_MS), x: px, y: py };
@@ -516,6 +518,7 @@ export class Stage {
     this.stroke = null;
     this.press = null;
     this.drag = { x: hold.x, y: hold.y };
+    this.showDragIcon(hold.x, hold.y);
     this.redrawInk();
   }
 
@@ -637,7 +640,7 @@ export class Stage {
     this.redrawInk();
   }
 
-  /** Shows the drag icon beside the pen at (px, py) on the page. */
+  /** Shows the drag icon beside the pen at (px, py) on the page: the object under the pen is caught. */
   private showDragIcon(px: number, py: number): void {
     const style = this.dragIcon.style;
     style.left = `${(px / PAGE_W) * 100}%`;
