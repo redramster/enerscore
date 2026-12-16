@@ -9,7 +9,7 @@ import { moveItem, placeInPlaylist, withScore, withScores, type Playlist } from 
 import { layout, ledgerLines, snapToStave } from '../layout';
 import { cleanLine, createScore, fileName, PEN_WIDTHS, serializeScore, type Arrangement, type LineOptions, type Score } from '../model';
 import { changeNote, findNoteAt, kindForTaps, noteStrokes } from '../notes';
-import { dropNote, moveNote, noteParts, shiftStrokes, type NoteParts } from '../notemove';
+import { dropNote, moveNote, moveStemTip, noteParts, shiftStrokes, stemTipAt, type NoteParts, type TipParts } from '../notemove';
 import { findArcAt, toggleTriplet } from '../arcs';
 import { changeBeams, findBeamAt } from '../beams';
 import { changeFlags, findStemAt } from '../flags';
@@ -140,10 +140,11 @@ export class AppController {
   /** The note that the last pen tap placed, so a quick repeat tap can change it. */
   private note: { command: Command; taps: number; x: number; y: number } | null = null;
   /**
-   * A note or chord name being dragged: the page's strokes before, what moves, and how
-   * far. A note snaps to a line or space when dropped; a chord name lands where it is.
+   * A note, stem tip or chord name being dragged: the page's strokes before, what moves,
+   * and how far. A note snaps to a line or space when dropped. A stem tip moves only up
+   * or down. A chord name lands where it is.
    */
-  private picked: { page: number; before: Stroke[]; note: NoteParts | null; places: number[]; dx: number; dy: number } | null = null;
+  private picked: { page: number; before: Stroke[]; note: NoteParts | null; tip: TipParts | null; places: number[]; dx: number; dy: number } | null = null;
   /**
    * The text being typed in the text field: where, at what size, and the page's texts
    * before. at: its place in the page's list when it was there before, or null for a
@@ -416,18 +417,20 @@ export class AppController {
 
   // ---------------------------------------------------------------- dragging a note or chord
 
-  /** What a hold at (x, y) would pick up: with the pen a note or a chord name, with the chords tool a chord name. */
-  private pickable(x: number, y: number): { note: NoteParts | null; places: number[] } | null {
+  /** What a hold at (x, y) would pick up: with the pen a note, a stem tip or a chord name, with the chords tool a chord name. */
+  private pickable(x: number, y: number): { note: NoteParts | null; tip: TipParts | null; places: number[] } | null {
     const s = this.score;
     if (!s || this.toolKind === 'eraser') return null;
     const strokes = s.pages[this.pageIndex].strokes;
     if (this.toolKind === 'pen') {
       const note = noteParts(strokes, s, this.pageIndex, x, y);
-      if (note) return { note, places: note.moving };
+      if (note) return { note, tip: null, places: note.moving };
+      const tip = stemTipAt(strokes, x, y);
+      if (tip) return { note: null, tip, places: [] };
     }
     const hit = findChordAt(strokes, x, y);
     if (!hit) return null;
-    return { note: null, places: Array.from({ length: hit.chord.count }, (_, k) => hit.chord.start + k) };
+    return { note: null, tip: null, places: Array.from({ length: hit.chord.count }, (_, k) => hit.chord.start + k) };
   }
 
   private pickUp(x: number, y: number): boolean {
@@ -445,18 +448,25 @@ export class AppController {
     if (!p || !this.score) return;
     p.dx = dx;
     p.dy = dy;
-    this.score.pages[p.page].strokes = p.note ? moveNote(p.before, p.note, dx, dy) : shiftStrokes(p.before, p.places, dx, dy);
+    this.score.pages[p.page].strokes = this.pickedStrokes(p, false);
   }
 
-  /** A note lands on the nearest line or space, a chord name where it is. One undo puts it back. */
+  /** The page's strokes with the picked thing moved: while it is dragged, or dropped. */
+  private pickedStrokes(p: NonNullable<typeof this.picked>, drop: boolean): Stroke[] {
+    if (p.note) return drop ? dropNote(p.before, p.note, p.dx, p.dy, this.score!, p.page) : moveNote(p.before, p.note, p.dx, p.dy);
+    if (p.tip) return moveStemTip(p.before, p.tip, p.dy);
+    return shiftStrokes(p.before, p.places, p.dx, p.dy);
+  }
+
+  /** A note lands on the nearest line or space, a stem tip or a chord name where it is. One undo puts it back. */
   private dropPicked(): void {
     const p = this.picked;
     this.picked = null;
     const s = this.score;
     if (!p || !s) return;
-    const after = p.note ? dropNote(p.before, p.note, p.dx, p.dy, s, p.page) : shiftStrokes(p.before, p.places, p.dx, p.dy);
+    const after = this.pickedStrokes(p, true);
     s.pages[p.page].strokes = p.before;
-    if (Math.hypot(p.dx, p.dy) < 0.3) return;
+    if ((p.tip ? Math.abs(p.dy) : Math.hypot(p.dx, p.dy)) < 0.3) return;
     this.history.exec(s, { type: 'change', page: p.page, before: p.before.slice(), after });
     this.changed();
   }

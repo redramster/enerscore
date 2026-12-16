@@ -2,13 +2,14 @@
  * Turns a line drawn from the tip of one stem to the tip of another into a straight
  * beam. A tap on a beam adds beams: one for eighths, two for sixteenths, three for
  * 32nds, and back to one. Like stems, beams are ordinary strokes, found by their exact
- * position at the stem tips. Sizes are page units (mm).
+ * position at the stem tips. A stem between the two that ends near the beam is made
+ * longer or shorter to meet it. Sizes are page units (mm).
  */
 import { placedStems, type Stem } from './flags';
 import { STAVE_SPACE as S } from './layout';
 import type { Stroke } from './model';
 import { pointsOf, toSegment } from './shape';
-import { STEM_WIDTH } from './stems';
+import { LONGEST_STEM, SHORTEST_STEM, STEM_WIDTH } from './stems';
 
 const BEAM_WIDTH = 0.5 * S;
 /**
@@ -42,6 +43,60 @@ function beamLine(left: Stem, right: Stem, k: number): Stroke {
 export function beamStrokes(a: Stem, b: Stem, count: number): Stroke[] {
   const [left, right] = a.x <= b.x ? [a, b] : [b, a];
   return Array.from({ length: count }, (_, k) => beamLine(left, right, k));
+}
+
+/** How far the tip of a stem between the beam's stems may be from the beam, to be joined to it. */
+const MEET = 1.5 * S;
+
+/** Where the tips of the stems under a beam lie at x: on the straight line from one end stem's tip to the other's. */
+export function tipLineAt(a: Stem, b: Stem, x: number): number {
+  return a.tipY + ((b.tipY - a.tipY) * (x - a.x)) / (b.x - a.x || 1);
+}
+
+/** The stems strictly between stems a and b, on the same side of their heads, whose tips are at most reach from the line of the tips. */
+export function stemsBetween(stems: Stem[], a: Stem, b: Stem, reach: number): Stem[] {
+  const [left, right] = a.x <= b.x ? [a, b] : [b, a];
+  return stems.filter(
+    s => s.up === a.up && s.x > left.x + SAME && s.x < right.x - SAME && Math.abs(s.tipY - tipLineAt(a, b, s.x)) <= reach,
+  );
+}
+
+/** A stem's stroke with its tip on the line of the tips of stems a and b, or null when that would make it too short or too long. */
+export function stemToLine(stroke: Stroke, stem: Stem, a: Stem, b: Stem): Stroke | null {
+  const tipY = Math.round(tipLineAt(a, b, stem.x) * 100) / 100;
+  const length = stem.up ? stem.joinY - tipY : tipY - stem.joinY;
+  if (length < SHORTEST_STEM || length > LONGEST_STEM) return null;
+  const [x, joinY, x2] = stroke.points;
+  return { width: stroke.width, points: [x, joinY, x2, tipY] };
+}
+
+/** The page's strokes with the stems between a and b that end near their beam joined to it. */
+export function joinStemsToBeam(strokes: Stroke[], a: Stem, b: Stem): Stroke[] {
+  const out = strokes.slice();
+  for (const stem of stemsBetween(placedStems(strokes), a, b, MEET)) out[stem.index] = stemToLine(strokes[stem.index], stem, a, b) ?? out[stem.index];
+  return out;
+}
+
+/**
+ * A drawn stem whose tip is near a placed beam, between the beam's two stems, with its
+ * tip moved onto the beam. Any other stem is returned as it is.
+ */
+export function stemToBeam(stroke: Stroke, pageStrokes: Stroke[]): Stroke {
+  const [x, joinY, , tipY] = stroke.points;
+  const stem: Stem = { index: -1, x, joinY, tipY, up: tipY < joinY };
+  for (const beam of placedBeams(pageStrokes)) {
+    if (stemsBetween([stem], beam.left, beam.right, MEET).length === 0) continue;
+    const joined = stemToLine(stroke, stem, beam.left, beam.right);
+    if (joined) return joined;
+  }
+  return stroke;
+}
+
+/** The stems that the beam stroke drawn by beamFor joins, as found on the page. */
+export function beamEnds(beam: Stroke, pageStrokes: Stroke[]): [Stem, Stem] | null {
+  const stems = placedStems(pageStrokes);
+  for (const left of stems) for (const right of stems) if (left.index !== right.index && same(beam, beamLine(left, right, 0))) return [left, right];
+  return null;
 }
 
 function same(a: Stroke, b: Stroke): boolean {

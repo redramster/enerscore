@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { STAVE_SPACE as S } from './layout';
 import { createScore, parseScore, serializeScore, type Stroke } from './model';
 import { findHead, noteStrokes } from './notes';
-import { STEM_LENGTH, stemFor } from './stems';
+import { LONGEST_STEM, SHORTEST_STEM, stemFor } from './stems';
 
 const X = 100;
 const Y = 50;
@@ -50,8 +50,7 @@ describe('stemFor', () => {
     expect(x1 + stem!.width / 2).toBeGreaterThan(X + 0.5 * S);   // on the right edge of the head
     expect(x1 + stem!.width / 2).toBeLessThanOrEqual(X + 0.65 * S);
     expect(Math.abs(y1 - Y)).toBeLessThan(0.5 * S);   // starts at the head
-    expect(y1 - y2).toBeCloseTo(STEM_LENGTH, 5);   // goes up by the standard length
-    expect(STEM_LENGTH).toBeCloseTo(3.5 * S, 5);
+    expect(y2).toBeCloseTo(Y - 3.5 * S, 2);   // ends where the line ended
   });
 
   it('makes a down stem on the left side of the head from a line drawn downwards beside it', () => {
@@ -62,7 +61,18 @@ describe('stemFor', () => {
     expect(x1 - stem!.width / 2).toBeLessThan(X - 0.5 * S);   // on the left edge
     expect(x1 - stem!.width / 2).toBeGreaterThanOrEqual(X - 0.65 * S);
     expect(Math.abs(y1 - Y)).toBeLessThan(0.5 * S);
-    expect(y2 - y1).toBeCloseTo(STEM_LENGTH, 5);
+    expect(y2).toBeCloseTo(Y + 3 * S, 2);
+  });
+
+  it('keeps the drawn length, between the shortest and the longest stem', () => {
+    const short = stemFor(line(headRight, Y, headRight, Y - 2 * S), filled)!;
+    const long = stemFor(line(headRight, Y, headRight, Y - 5.5 * S), filled)!;
+    expect(short.points[3]).toBeCloseTo(Y - 2 * S, 2);
+    expect(long.points[3]).toBeCloseTo(Y - 5.5 * S, 2);
+    // A line that starts a little away from the head still gets a stem of at least the shortest length.
+    const tiny = stemFor(line(headRight, Y - 1 * S, headRight, Y - 2.6 * S), filled)!;
+    expect(tiny.points[1] - tiny.points[3]).toBeGreaterThanOrEqual(SHORTEST_STEM - 0.01);
+    expect(LONGEST_STEM).toBeGreaterThan(6 * S);
   });
 
   it('does not depend on the drawing direction', () => {

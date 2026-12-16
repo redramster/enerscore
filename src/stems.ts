@@ -1,15 +1,18 @@
 /**
- * Turns a straight, nearly vertical line drawn from a note head into a clean stem.
- * Like the heads, a stem is an ordinary stroke, so nothing else needs to know about it.
- * Sizes are page units (mm).
+ * Turns a straight, nearly vertical line drawn from a note head into a clean stem. The
+ * stem ends where the drawn line ended. Like the heads, a stem is an ordinary stroke, so
+ * nothing else needs to know about it. Sizes are page units (mm).
  */
 import { STAVE_SPACE } from './layout';
 import type { Stroke } from './model';
 import { findHead, SAMPLES, type Head } from './notes';
 
-/** The printed standard: three and a half stave spaces. */
+/** The printed standard: three and a half stave spaces. The MusicXML import uses it. */
 export const STEM_LENGTH = 3.5 * STAVE_SPACE;
 export const STEM_WIDTH = 0.3;
+/** A placed stem is at least this long, and at most the longest. */
+export const SHORTEST_STEM = 1.5 * STAVE_SPACE;
+export const LONGEST_STEM = 7 * STAVE_SPACE;
 
 const MIN_LENGTH = 1.5 * STAVE_SPACE;
 const MAX_LENGTH = 6 * STAVE_SPACE;
@@ -70,5 +73,12 @@ export function stemFor(line: Stroke, pageStrokes: Stroke[]): Stroke | null {
     }
   }
   if (!best) return null;
-  return { width: STEM_WIDTH, points: [best.x, best.y, best.x, best.up ? best.y - STEM_LENGTH : best.y + STEM_LENGTH] };
+  const end = best.up ? top : bottom;
+  return { width: STEM_WIDTH, points: [best.x, best.y, best.x, stemTip(best.y, end.y, best.up)] };
+}
+
+/** The tip of a stem that joins its head at joinY and reaches toward y, kept between the shortest and the longest stem. */
+export function stemTip(joinY: number, y: number, up: boolean): number {
+  const length = Math.min(LONGEST_STEM, Math.max(SHORTEST_STEM, up ? joinY - y : y - joinY));
+  return Math.round((up ? joinY - length : joinY + length) * 100) / 100;
 }

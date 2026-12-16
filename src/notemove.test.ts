@@ -3,10 +3,11 @@ import { changeFlags, findStemAt, placedStems } from './flags';
 import { layout, ledgerLines } from './layout';
 import { createScore, type Stroke } from './model';
 import { beamFor, changeBeams, placedBeams } from './beams';
-import { dropNote, moveNote, noteParts, shiftStrokes } from './notemove';
+import { dropNote, moveNote, moveStemTip, noteParts, shiftStrokes, stemTipAt } from './notemove';
 import { chordName, chordStrokes, placedChords } from './chords';
 import { findHead, findNoteAt, noteStrokes } from './notes';
-import { stemFor } from './stems';
+import { LONGEST_STEM, SHORTEST_STEM, stemFor } from './stems';
+import { penStroke } from './pen';
 
 const score = createScore('A');
 const top = layout(score, 0).systems[0].staves[0].top;
@@ -129,5 +130,102 @@ describe('moving a beamed note', () => {
     const [beam] = placedBeams(dropNote(strokes, parts, 20, 0, score, 0));
     expect(beam.beams).toBe(2);
     expect(beam.left.x).toBeLessThan(beam.right.x);
+  });
+});
+
+/** A note at (x, y) with an up stem drawn from the head up to tipY. */
+function stemmedTo(x: number, y: number, tipY: number): Stroke[] {
+  const head = noteStrokes('filled', x, y);
+  const line: Stroke = { width: 0.6, points: [] };
+  for (let i = 0; i <= 10; i++) line.points.push(x + 1.2, y + ((tipY - y) * i) / 10);
+  return [...head, stemFor(line, head)!];
+}
+
+/** Three notes: the outer two joined by a beam, the middle one's stem drawn to end near the beam. */
+function threeBeamed(): Stroke[] {
+  let page = [other, ...stemmedTo(80, top + 6, top - 1), ...stemmedTo(92, top + 5, top - 2)];
+  const [a, b] = placedStems(page);
+  const beam = beamFor({ width: 0.6, points: [a.x, a.tipY, (a.x + b.x) / 2, (a.tipY + b.tipY) / 2, b.x, b.tipY] }, page)!;
+  page = [...page, beam];
+  const s = { ...score, pages: [{ ...score.pages[0], strokes: [...page, ...noteStrokes('filled', 86, top + 7)] }] };
+  const withStem = penStroke(s, 0, { width: 0.6, points: Array.from({ length: 11 }, (_, i) => [87.2, top + 7 - i * 0.75]).flat() });
+  expect(withStem.type).toBe('addStroke');
+  return [...s.pages[0].strokes, (withStem as { stroke: Stroke }).stroke];
+}
+
+const onBeam = (strokes: Stroke[], stem: { x: number; tipY: number }) => {
+  const [beam] = placedBeams(strokes);
+  const { left, right } = beam;
+  return Math.abs(stem.tipY - (left.tipY + ((right.tipY - left.tipY) * (stem.x - left.x)) / (right.x - left.x)));
+};
+
+describe('stems of any length', () => {
+  it('ends a drawn stem where the line ended', () => {
+    const [stem] = placedStems(stemmedTo(80, top + 6, top - 2));
+    expect(stem.tipY).toBeCloseTo(top - 2, 2);
+  });
+
+  it('joins a stem drawn under a beam to the beam', () => {
+    const strokes = threeBeamed();
+    const middle = placedStems(strokes).find(st => Math.abs(st.x - 87) < 1)!;
+    expect(onBeam(strokes, middle)).toBeLessThan(0.01);
+  });
+
+  it('joins the stems between to a beam drawn over them', () => {
+    let page = [other, ...stemmedTo(80, top + 6, top - 1), ...stemmedTo(86, top + 7, top + 1), ...stemmedTo(92, top + 5, top - 2)];
+    const [a, , b] = placedStems(page);
+    const s = { ...score, pages: [{ ...score.pages[0], strokes: page }] };
+    const cmd = penStroke(s, 0, { width: 0.6, points: [a.x, a.tipY, (a.x + b.x) / 2, (a.tipY + b.tipY) / 2, b.x, b.tipY] });
+    expect(cmd.type).toBe('change');
+    page = (cmd as { after: Stroke[] }).after;
+    const middle = placedStems(page)[1];
+    expect(onBeam(page, middle)).toBeLessThan(0.01);
+  });
+
+  it('keeps the stems between on the beam when an end note moves', () => {
+    const strokes = threeBeamed();
+    const parts = noteParts(strokes, score, 0, 92, top + 5)!;
+    const dropped = dropNote(strokes, parts, 0, -3, score, 0);
+    const middle = placedStems(dropped).find(st => Math.abs(st.x - 87) < 1)!;
+    expect(onBeam(dropped, middle)).toBeLessThan(0.01);
+  });
+});
+
+describe('moving a stem tip', () => {
+  it('finds the stem by its tip, not by its middle', () => {
+    const strokes = fullNote(80, top + 3);
+    const stem = placedStems(strokes)[0];
+    expect(stemTipAt(strokes, stem.x + 0.3, stem.tipY - 0.5)?.stem.index).toBe(stem.index);
+    expect(stemTipAt(strokes, stem.x, (stem.tipY + stem.joinY) / 2)).toBeNull();
+  });
+
+  it('makes the stem longer, and its flag follows the tip', () => {
+    const strokes = fullNote(80, top + 3);
+    const stem = placedStems(strokes)[0];
+    const moved = moveStemTip(strokes, stemTipAt(strokes, stem.x, stem.tipY)!, -3);
+    const longer = placedStems(moved)[0];
+    expect(longer.tipY).toBeCloseTo(stem.tipY - 3, 2);
+    expect(longer.joinY).toBe(stem.joinY);
+    expect(findStemAt(moved, longer.x, longer.tipY + 1)!.flags).toBe(1);
+  });
+
+  it('keeps the stem between the shortest and the longest length', () => {
+    const strokes = fullNote(80, top + 3);
+    const stem = placedStems(strokes)[0];
+    const parts = stemTipAt(strokes, stem.x, stem.tipY)!;
+    const short = placedStems(moveStemTip(strokes, parts, 50))[0];
+    const long = placedStems(moveStemTip(strokes, parts, -50))[0];
+    expect(short.joinY - short.tipY).toBeCloseTo(SHORTEST_STEM, 1);
+    expect(long.joinY - long.tipY).toBeCloseTo(LONGEST_STEM, 1);
+  });
+
+  it('takes the beam and the stems between with the tip', () => {
+    const strokes = threeBeamed();
+    const end = placedStems(strokes).find(st => Math.abs(st.x - 93) < 1)!;
+    const moved = moveStemTip(strokes, stemTipAt(strokes, end.x, end.tipY)!, -2);
+    const [beam] = placedBeams(moved);
+    expect(beam.right.tipY).toBeCloseTo(end.tipY - 2, 2);
+    const middle = placedStems(moved).find(st => Math.abs(st.x - 87) < 1)!;
+    expect(onBeam(moved, middle)).toBeLessThan(0.01);
   });
 });

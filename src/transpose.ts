@@ -172,7 +172,8 @@ function transposePage(score: Score, p: number, before: SystemLayout[], after: S
     const first = byHead.get(g.chords[0][0])!.n;
     const middle = after[first.line].staves[first.stave].top + 2 * S;
     g.strokes.forEach(i => done.add(i));
-    const drawn = groupStrokes(chords, stemsUp(chords.flat().map(h => h.y), middle), g.beams, g.flags);
+    // A stem with no beam keeps its length. A beamed group gets standard stems under a new beam.
+    const drawn = groupStrokes(chords, stemsUp(chords.flat().map(h => h.y), middle), g.beams, g.flags, g.beams ? undefined : g.length);
     replace.set(Math.min(...g.strokes), drawn);
     redrawn.push({ line: first.line, strokes: drawn });
   }

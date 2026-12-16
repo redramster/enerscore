@@ -27,13 +27,13 @@ export function stemsUp(ys: number[], middle: number): boolean {
   return ys.reduce((a, b) => a + b, 0) / ys.length > middle;
 }
 
-/** A chord's stem: it joins the lowest head (up) or the highest (down) and reaches a stem length past the far one. */
-function chordStem(heads: Head[], up: boolean): { x: number; join: number; tip: number } {
+/** A chord's stem: it joins the lowest head (up) or the highest (down) and reaches length past the far one. */
+function chordStem(heads: Head[], up: boolean, length = STEM_LENGTH): { x: number; join: number; tip: number } {
   const base = heads.reduce((a, b) => ((up ? b.y > a.y : b.y < a.y) ? b : a));
   const far = heads.reduce((a, b) => ((up ? b.y < a.y : b.y > a.y) ? b : a));
   const j = joint(base, up);
   const farJoin = joint(far, up).y;
-  return { x: j.x, join: j.y, tip: up ? farJoin - STEM_LENGTH : farJoin + STEM_LENGTH };
+  return { x: j.x, join: j.y, tip: up ? farJoin - length : farJoin + length };
 }
 
 /**
@@ -41,10 +41,10 @@ function chordStem(heads: Head[], up: boolean): { x: number; join: number; tip: 
  * beams that join several chords. The beam runs straight from the first tip to the last,
  * moved away from the heads when a stem would be too short. A lone note's stem and two
  * notes joined by a beam come out the same as when they are drawn by hand, so a tap
- * still changes their flags and beams.
+ * still changes their flags and beams. length: how far a stem reaches past its far head.
  */
-export function groupStrokes(chords: Head[][], up: boolean, beams: number, flags: number): Stroke[] {
-  const stems = chords.map(c => chordStem(c, up));
+export function groupStrokes(chords: Head[][], up: boolean, beams: number, flags: number, length = STEM_LENGTH): Stroke[] {
+  const stems = chords.map(c => chordStem(c, up, length));
   const out: Stroke[] = [];
   if (stems.length === 1) {
     const st = stems[0];
@@ -82,6 +82,8 @@ interface FoundStem {
 export interface StemGroup {
   /** The places of the group's stems, flags and beams in the page's stroke list. */
   strokes: number[];
+  /** How far the first stem reaches past its far head. */
+  length: number;
   /** Left to right, the places of the heads on each stem. */
   chords: number[][];
   up: boolean;
@@ -116,6 +118,10 @@ function foundStems(strokes: Stroke[]): FoundStem[] {
 /** The groups on a page: each beamed run of stems, and each stem with no beam alone with its flags. */
 export function stemGroups(strokes: Stroke[]): StemGroup[] {
   const stems = foundStems(strokes);
+  const reach = (st: FoundStem) => {
+    const far = findHead(strokes[st.heads[st.heads.length - 1]])!;
+    return Math.abs(st.tip - joint(far, st.up).y);
+  };
   const grouped = new Set<number>();
   const groups: StemGroup[] = [];
   const tipNear = (st: FoundStem, x: number, y: number, k: number) =>
@@ -141,13 +147,13 @@ export function stemGroups(strokes: Stroke[]): StemGroup[] {
       beams.push(want);
     }
     run.forEach(st => grouped.add(st.index));
-    groups.push({ strokes: [...run.map(st => st.index), ...beams], chords: run.map(st => st.heads), up: left.up, beams: beams.length, flags: 0 });
+    groups.push({ strokes: [...run.map(st => st.index), ...beams], length: reach(left), chords: run.map(st => st.heads), up: left.up, beams: beams.length, flags: 0 });
   });
 
   for (const st of stems) {
     if (grouped.has(st.index)) continue;
     const flags = flagsOf(strokes, { index: st.index, x: st.x, joinY: st.join, tipY: st.tip, up: st.up });
-    groups.push({ strokes: [st.index, ...flags], chords: [st.heads], up: st.up, beams: 0, flags: flags.length });
+    groups.push({ strokes: [st.index, ...flags], length: reach(st), chords: [st.heads], up: st.up, beams: 0, flags: flags.length });
   }
   return groups;
 }

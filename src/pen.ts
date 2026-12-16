@@ -1,5 +1,5 @@
 import { arcFor } from './arcs';
-import { beamFor } from './beams';
+import { beamEnds, beamFor, joinStemsToBeam, stemToBeam } from './beams';
 import type { Command } from './history';
 import { layout, snapToStave } from './layout';
 import type { Score, Stroke } from './model';
@@ -15,13 +15,22 @@ import { stemFor } from './stems';
 export function penStroke(score: Score, page: number, drawn: Stroke): Command {
   if (score.pdf && !nearStaff(score, page, ...middle(drawn))) return { type: 'addStroke', page, stroke: drawn };
   const pageStrokes = score.pages[page].strokes;
-  const line = stemFor(drawn, pageStrokes) ?? beamFor(drawn, pageStrokes);
-  const arc = line ? null : arcFor(drawn, pageStrokes);
-  const sign = line || arc ? null : recognizeSign(drawn);
-  const rest = line || arc || sign ? null : recognizeRest(drawn);
+  const stem = stemFor(drawn, pageStrokes);
+  if (stem) return { type: 'addStroke', page, stroke: stemToBeam(stem, pageStrokes) };
+  const beam = beamFor(drawn, pageStrokes);
+  if (beam) {
+    // Stems between the two that end near the new beam are joined to it.
+    const ends = beamEnds(beam, pageStrokes)!;
+    const joined = joinStemsToBeam(pageStrokes, ...ends);
+    if (joined.some((s, i) => s !== pageStrokes[i])) return { type: 'change', page, before: pageStrokes.slice(), after: [...joined, beam] };
+    return { type: 'addStroke', page, stroke: beam };
+  }
+  const arc = arcFor(drawn, pageStrokes);
+  const sign = arc ? null : recognizeSign(drawn);
+  const rest = arc || sign ? null : recognizeRest(drawn);
   // A flat or sharp sits on its pitch, like a note.
   const shape = arc ?? (sign ? signStrokes(sign.kind, sign.x, snapToStave(score, page, sign.y)) : rest ? restStrokes('quarter', rest.x, rest.y) : null);
-  return shape ? { type: 'addStrokes', page, strokes: shape } : { type: 'addStroke', page, stroke: line ?? drawn };
+  return shape ? { type: 'addStrokes', page, strokes: shape } : { type: 'addStroke', page, stroke: drawn };
 }
 
 /**
