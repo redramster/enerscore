@@ -66,7 +66,7 @@ describe('RemovePageDialog', () => {
 describe('ChordVariationsDialog', () => {
   it('lists the variations with the root, marks the current one, and picks one', () => {
     const onPick = vi.fn();
-    render(<ChordVariationsDialog root="C" accidental="" current="maj7" onRoot={() => {}} onAccidental={() => {}} onBass={() => {}} onPick={onPick} onCancel={() => {}} />);
+    render(<ChordVariationsDialog root="C" accidental="" current="maj7" onRoot={() => {}} onAccidental={() => {}} onBass={() => {}} onPick={onPick} onOk={() => {}} onCancel={() => {}} />);
     expect(screen.getByRole('heading').textContent).toBe('Cmaj7');
     expect(screen.getByRole('button', { name: 'Cmaj7' }).className).toBe('on');
     fireEvent.click(screen.getByRole('button', { name: 'C9' }));
@@ -75,12 +75,21 @@ describe('ChordVariationsDialog', () => {
     expect(onPick).toHaveBeenCalledWith('');
     expect(screen.getByRole('button', { name: 'Cm' })).toBeTruthy();
   });
+
+  it('has OK beside Cancel', () => {
+    const [onOk, onCancel] = [vi.fn(), vi.fn()];
+    render(<ChordVariationsDialog root="C" accidental="" current="" onRoot={() => {}} onAccidental={() => {}} onBass={() => {}} onPick={() => {}} onOk={onOk} onCancel={onCancel} />);
+    fireEvent.click(screen.getByRole('button', { name: 'OK' }));
+    expect(onOk).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('ChordVariationsDialog chord letter', () => {
   it('shows the letter in a pulldown and changes it', () => {
     const onRoot = vi.fn();
-    render(<ChordVariationsDialog root="D" accidental="" current="m" onRoot={onRoot} onAccidental={() => {}} onBass={() => {}} onPick={() => {}} onCancel={() => {}} />);
+    render(<ChordVariationsDialog root="D" accidental="" current="m" onRoot={onRoot} onAccidental={() => {}} onBass={() => {}} onPick={() => {}} onOk={() => {}} onCancel={() => {}} />);
     const select = screen.getByRole('combobox', { name: 'Chord letter' }) as HTMLSelectElement;
     expect(select.value).toBe('D');
     expect([...select.options].map(o => o.value)).toEqual(['A', 'B', 'C', 'D', 'E', 'F', 'G']);
@@ -92,7 +101,7 @@ describe('ChordVariationsDialog chord letter', () => {
 describe('ChordVariationsDialog flat and sharp', () => {
   it('shows none, flat and sharp, marks the current one, and names the chords with it', () => {
     const onAccidental = vi.fn();
-    render(<ChordVariationsDialog root="B" accidental="♭" current="7" onRoot={() => {}} onAccidental={onAccidental} onBass={() => {}} onPick={() => {}} onCancel={() => {}} />);
+    render(<ChordVariationsDialog root="B" accidental="♭" current="7" onRoot={() => {}} onAccidental={onAccidental} onBass={() => {}} onPick={() => {}} onOk={() => {}} onCancel={() => {}} />);
     const radios = screen.getAllByRole('radio').filter(r => r.closest('[aria-label="Flat or sharp"]'));
     expect(radios.map(r => r.textContent)).toEqual(['None', '♭ Flat', '♯ Sharp']);
     expect(radios.map(r => r.getAttribute('aria-checked'))).toEqual(['false', 'true', 'false']);
@@ -145,7 +154,7 @@ describe('LineOptionsDialog key signature', () => {
 describe('ChordVariationsDialog bass note', () => {
   it('shows the slash chord, sets a bass note and its flat, and removes it', () => {
     const onBass = vi.fn();
-    render(<ChordVariationsDialog root="C" accidental="" current="m7" bass={{ root: 'B', accidental: '♭' }} onRoot={() => {}} onAccidental={() => {}} onBass={onBass} onPick={() => {}} onCancel={() => {}} />);
+    render(<ChordVariationsDialog root="C" accidental="" current="m7" bass={{ root: 'B', accidental: '♭' }} onRoot={() => {}} onAccidental={() => {}} onBass={onBass} onPick={() => {}} onOk={() => {}} onCancel={() => {}} />);
     expect(screen.getByRole('heading').textContent).toBe('Cm7/B♭');
     fireEvent.click(screen.getByRole('radio', { name: '/G' }));
     expect(onBass).toHaveBeenLastCalledWith({ root: 'G', accidental: '♭' });

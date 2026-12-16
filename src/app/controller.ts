@@ -50,7 +50,8 @@ export type Dialog =
   | { kind: 'pdf'; score: Score }
   | { kind: 'qr' }
   | { kind: 'removePage' }
-  | { kind: 'chordVariations'; page: number; chord: PlacedChord }
+  /** `commands`: the changes made in the dialog so far, which Cancel removes. */
+  | { kind: 'chordVariations'; page: number; chord: PlacedChord; commands: Command[] }
   | { kind: 'lineOptions'; page: number; line: number; options: LineOptions; defaultBars: number }
   | { kind: 'transpose'; key: number; handDrawn: number };
 
@@ -658,7 +659,7 @@ export class AppController {
   private chordTapped(x: number, y: number): void {
     this.finishWriting();
     const hit = findChordAt(this.score!.pages[this.pageIndex].strokes, x, y);
-    if (hit) this.openDialog({ kind: 'chordVariations', page: this.pageIndex, chord: hit.chord });
+    if (hit) this.openDialog({ kind: 'chordVariations', page: this.pageIndex, chord: hit.chord, commands: [] });
   }
 
   /** The letter in the chord dialog. The dialog stays open. */
@@ -666,7 +667,7 @@ export class AppController {
     this.changeChordInMenu(chord => (chord.root === root ? null : strokes => setRoot(strokes, chord, root)));
   }
 
-  /** The choice in the variations menu. */
+  /** The choice in the variations menu. It closes the menu and keeps the changes made in it. */
   setChordVariation(suffix: string): void {
     const d = this.dialog;
     const s = this.score;
@@ -674,11 +675,38 @@ export class AppController {
     if (!s || d?.kind !== 'chordVariations') return;
     const strokes = s.pages[d.page].strokes;
     const chord = placedChords(strokes).find(c => c.start === d.chord.start && c.root === d.chord.root);
-    if (!chord || chord.suffix === suffix) return;
-    this.history.exec(s, { type: 'change', page: d.page, before: strokes.slice(), after: setSuffix(strokes, chord, suffix) });
+    if (!chord || chord.suffix === suffix) return this.joinChordChanges(d.commands);
+    const command: Command = { type: 'change', page: d.page, before: strokes.slice(), after: setSuffix(strokes, chord, suffix) };
+    this.history.exec(s, command);
+    this.joinChordChanges([...d.commands, command]);
     // The canvas draws again by itself only after pen input. This change comes from the menu.
     this.stage?.redrawInk();
     this.changed();
+  }
+
+  /** OK in the variations menu: it keeps the changes made in it. */
+  confirmChordMenu(): void {
+    const d = this.dialog;
+    this.closeDialog();
+    if (d?.kind === 'chordVariations') this.joinChordChanges(d.commands);
+  }
+
+  /** Cancel in the variations menu, or a tap outside it: the chord goes back to how it was when the menu opened. */
+  cancelChordMenu(): void {
+    const d = this.dialog;
+    const s = this.score;
+    this.closeDialog();
+    if (!s || d?.kind !== 'chordVariations' || d.commands.length === 0) return;
+    for (const c of [...d.commands].reverse()) this.history.discard(s, c);
+    this.stage?.redrawInk();
+    this.changed();
+  }
+
+  /** The changes made in one visit to the variations menu become one action, so that one undo removes them. */
+  private joinChordChanges(commands: Command[]): void {
+    if (commands.length < 2 || commands.some(c => c.type !== 'change')) return;
+    const [first, last] = [commands[0], commands.at(-1)!] as Extract<Command, { type: 'change' }>[];
+    this.history.replaceLastMany(this.score!, commands, { type: 'change', page: first.page, before: first.before, after: last.after });
   }
 
   /** The flat or sharp in the variations menu. The menu stays open, so a variation can follow. */
@@ -703,9 +731,10 @@ export class AppController {
     const apply = chord && change(chord);
     if (!chord || !apply) return;
     const after = apply(strokes);
-    this.history.exec(s, { type: 'change', page: d.page, before: strokes.slice(), after });
+    const command: Command = { type: 'change', page: d.page, before: strokes.slice(), after };
+    this.history.exec(s, command);
     const changed = placedChords(after).find(c => c.start === chord.start);
-    this.dialog = changed ? { ...d, chord: changed } : null;
+    this.dialog = changed ? { ...d, chord: changed, commands: [...d.commands, command] } : null;
     this.stage?.redrawInk();
     this.changed();
   }

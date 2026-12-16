@@ -205,7 +205,9 @@ export function RowDialog({ entry, playlist, onAction, onCancel }: { entry: Entr
               Remove from “{playlist}”
             </button>
           )}
-          <button type="button" className="btn link" onClick={onCancel}>Cancel</button>
+        </div>
+        <div className="actions">
+          <button type="button" className="btn" onClick={onCancel}>Cancel</button>
         </div>
       </div>
     </Overlay>
@@ -217,10 +219,10 @@ export function PdfDialog({ onPaper, onCancel }: { onPaper(paper: Paper): void; 
     <Overlay onClose={onCancel}>
       <div className="card">
         <h2>PDF</h2>
-        <div className="choices">
-          <button type="button" className="btn primary" onClick={() => onPaper('a4')}>A4</button>
+        <div className="actions">
+          <button type="button" className="btn" onClick={onCancel}>Cancel</button>
           <button type="button" className="btn" onClick={() => onPaper('letter')}>Letter</button>
-          <button type="button" className="btn link" onClick={onCancel}>Cancel</button>
+          <button type="button" className="btn primary" onClick={() => onPaper('a4')}>A4</button>
         </div>
       </div>
     </Overlay>
@@ -233,9 +235,9 @@ export function RemovePageDialog({ page, onRemove, onCancel }: { page: number; o
       <div className="card">
         <h2>Remove page {page}?</h2>
         <p className="note">The page and everything drawn on it are removed. Undo puts it back.</p>
-        <div className="choices">
+        <div className="actions">
+          <button type="button" className="btn" onClick={onCancel}>Cancel</button>
           <button type="button" className="btn danger" onClick={onRemove}>Remove page</button>
-          <button type="button" className="btn link" onClick={onCancel}>Cancel</button>
         </div>
       </div>
     </Overlay>
@@ -253,6 +255,7 @@ export function ChordVariationsDialog({
   onAccidental,
   onBass,
   onPick,
+  onOk,
   onCancel,
 }: {
   root: Root;
@@ -263,6 +266,7 @@ export function ChordVariationsDialog({
   onAccidental(a: Accidental): void;
   onBass(b: Bass | null): void;
   onPick(suffix: string): void;
+  onOk(): void;
   onCancel(): void;
 }) {
   const name = root + accidental;
@@ -317,8 +321,13 @@ export function ChordVariationsDialog({
             </button>
           ))}
         </div>
-        <div className="choices">
-          <button type="button" className="btn link" onClick={onCancel}>Cancel</button>
+        <div className="actions">
+          <button type="button" className="btn" onClick={onCancel}>
+            Cancel
+          </button>
+          <button type="button" className="btn primary" onClick={onOk}>
+            OK
+          </button>
         </div>
       </div>
     </Overlay>
@@ -399,9 +408,9 @@ export function LineOptionsDialog({
             ))}
           </div>
         </div>
-        <div className="choices">
+        <div className="actions">
+          <button type="button" className="btn" onClick={onCancel}>Cancel</button>
           <button type="button" className="btn primary" onClick={save}>Save</button>
-          <button type="button" className="btn link" onClick={onCancel}>Cancel</button>
         </div>
       </div>
     </Overlay>
@@ -500,9 +509,9 @@ export function TransposeDialog({ currentKey, handDrawn, onTranspose, onCancel }
           {keyName(currentKey)} → {keyName(result)}. Notes with their stems, beams and slurs, signs, chord names and key signatures move.
           {handDrawn > 0 && ` ${handDrawnText(handDrawn)} will not move.`}
         </p>
-        <div className="choices">
+        <div className="actions">
+          <button type="button" className="btn" onClick={onCancel}>Cancel</button>
           <button type="button" className="btn primary" disabled={none} onClick={() => onTranspose(iv)}>Transpose</button>
-          <button type="button" className="btn link" onClick={onCancel}>Cancel</button>
         </div>
       </div>
     </Overlay>
@@ -581,7 +590,9 @@ export function PlaylistMenuDialog({
           <button type="button" className="btn primary" onClick={onAddScores}>Add scores…</button>
           <button type="button" className="btn" onClick={onRename}>Rename…</button>
           <button type="button" className="btn danger" onClick={onDelete}>Delete playlist</button>
-          <button type="button" className="btn link" onClick={onCancel}>Cancel</button>
+        </div>
+        <div className="actions">
+          <button type="button" className="btn" onClick={onCancel}>Cancel</button>
         </div>
       </div>
     </Overlay>
@@ -625,8 +636,8 @@ export function ScorePlaylistsDialog({
         ) : (
           <p className="note">There are no playlists yet.</p>
         )}
-        <div className="choices">
-          <button type="button" className="btn" onClick={onNew}>New playlist with this score…</button>
+        <div className="actions">
+          <button type="button" className="btn" onClick={onNew}>New playlist…</button>
           <button type="button" className="btn primary" onClick={onClose}>Done</button>
         </div>
       </div>

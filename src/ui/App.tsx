@@ -165,7 +165,8 @@ function Dialogs() {
           onAccidental={a => app.setChordAccidental(a)}
           onBass={b => app.setChordBass(b)}
           onPick={suffix => app.setChordVariation(suffix)}
-          onCancel={close}
+          onOk={() => app.confirmChordMenu()}
+          onCancel={() => app.cancelChordMenu()}
         />
       );
     case 'lineOptions':
