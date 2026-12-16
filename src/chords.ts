@@ -235,6 +235,14 @@ export function chordBeside(strokes: Stroke[], drawn: Stroke[]): PlacedChord | n
   return best;
 }
 
+/** How far around a chord its box reaches, on the left, above and below. On the right it ends at the chord, so marks can be written there. */
+const BOX = 0.8;
+
+/** The placed chord whose box holds (tx, ty), or null. A press in the box moves the chord and draws nothing. */
+export function chordBoxAt(strokes: Stroke[], tx: number, ty: number): PlacedChord | null {
+  return placedChords(strokes).find(c => tx >= c.x - BOX && tx <= c.right && ty >= c.top - BOX && ty <= c.bottom + BOX) ?? null;
+}
+
 const asChord = (c: PlacedChord): Chord => ({ root: c.root, accidental: c.accidental, suffix: c.suffix, ...(c.bass ? { bass: c.bass } : {}) });
 
 /** The page's strokes with the chord's suffix changed, in the same place in the list. */

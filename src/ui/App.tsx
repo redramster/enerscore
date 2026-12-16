@@ -33,6 +33,11 @@ function Shell() {
             <canvas id="staff" />
             <canvas id="ink" className={view.toolKind === 'eraser' ? 'erasing' : undefined} />
             <div id="eraserCursor" />
+            <div id="dragIcon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3" />
+              </svg>
+            </div>
             {view.lineButtons.map(b => (
               <button
                 key={b.line}

@@ -104,6 +104,12 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
   position: absolute; left: 0; top: 0; border: 1.5px solid rgba(0,0,0,.55); background: rgba(255,255,255,.5);
   border-radius: 50%; pointer-events: none; display: none; will-change: transform;
 }
+/* Shown above and right of the pen while something is dragged, clear of the hand. */
+#dragIcon {
+  position: absolute; left: 0; top: 0; width: 30px; height: 30px; margin: -40px 0 0 10px; padding: 4px;
+  border-radius: 50%; background: rgba(255,255,255,.7); opacity: .55; pointer-events: none; display: none; z-index: 5;
+}
+#dragIcon svg { width: 100%; height: 100%; fill: none; stroke: #1d1b18; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---------- dialogs ---------- */
 .overlay {

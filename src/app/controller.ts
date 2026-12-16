@@ -17,7 +17,7 @@ import { changeSymbol, findSymbolAt } from '../symbols';
 import { nearStaff, penDot, penStroke } from '../pen';
 import { handDrawnStrokes, handDrawnText, scoreKey, transposeReport } from '../transpose';
 import { keyName, type Interval } from '../pitch';
-import { chordStrokes, findChordAt, placedChords, setAccidental, setBass, setRoot, setSuffix, type Accidental, type Bass, type PlacedChord, type Root } from '../chords';
+import { chordBoxAt, chordStrokes, findChordAt, placedChords, setAccidental, setBass, setRoot, setSuffix, type Accidental, type Bass, type PlacedChord, type Root } from '../chords';
 import { applyChordMark } from '../chordmarks';
 import { readLetter } from '../letters';
 import type { PageText, Stroke } from '../model';
@@ -266,6 +266,7 @@ export class AppController {
       noteTapped: (x, y, repeat) => this.noteTapped(x, y, repeat),
       canPickUp: (x, y) => this.pickable(x, y) !== null,
       pickUp: (x, y) => this.pickUp(x, y),
+      grabChord: (x, y) => this.grabChord(x, y),
       dragPicked: (dx, dy) => this.dragPicked(dx, dy),
       dropPicked: () => this.dropPicked(),
       cancelPicked: () => this.cancelPicked(),
@@ -441,6 +442,22 @@ export class AppController {
     if (!s || !what) return false;
     this.finishWriting();
     this.picked = { page: this.pageIndex, before: s.pages[this.pageIndex].strokes, ...what, dx: 0, dy: 0 };
+    this.note = null;
+    return true;
+  }
+
+  /** Picks up the chord whose box holds (x, y), with the pen or the chords tool. */
+  private grabChord(x: number, y: number): boolean {
+    const s = this.score;
+    if (!s || (this.toolKind !== 'pen' && this.toolKind !== 'chord')) return false;
+    const chord = chordBoxAt(s.pages[this.pageIndex].strokes, x, y);
+    if (!chord) return false;
+    this.finishWriting();
+    // The chord may have moved in the list when a written letter was read just now.
+    const now = chordBoxAt(s.pages[this.pageIndex].strokes, x, y);
+    if (!now) return false;
+    const places = Array.from({ length: now.count }, (_, k) => now.start + k);
+    this.picked = { page: this.pageIndex, before: s.pages[this.pageIndex].strokes, note: null, tip: null, places, dx: 0, dy: 0 };
     this.note = null;
     return true;
   }

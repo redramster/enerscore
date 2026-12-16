@@ -41,6 +41,8 @@ export type StageHost = {
   canPickUp(x: number, y: number): boolean;
   /** Picks up what is under the pen. False when there is nothing. */
   pickUp(x: number, y: number): boolean;
+  /** Picks up the chord whose box is under the pen, at once. False when there is none. */
+  grabChord(x: number, y: number): boolean;
   /** What was picked up moved by (dx, dy) from where it was picked up. */
   dragPicked(dx: number, dy: number): void;
   dropPicked(): void;
@@ -76,6 +78,7 @@ export class Stage {
   private readonly staffCanvas = $<HTMLCanvasElement>('staff');
   private readonly inkCanvas = $<HTMLCanvasElement>('ink');
   private readonly eraserCursor = $('eraserCursor');
+  private readonly dragIcon = $('dragIcon');
   private readonly staffCtx = this.staffCanvas.getContext('2d')!;
   private readonly inkCtx = this.inkCanvas.getContext('2d')!;
   private readonly policy = new InputPolicy(PALM_MS);
@@ -103,7 +106,8 @@ export class Stage {
   /** A press on a note or chord that may turn into a pickup if the pen stays still. */
   private hold: { timer: number; x: number; y: number } | null = null;
   /** The point where a note or chord was picked up, while it is being dragged. */
-  private drag: { x: number; y: number } | null = null;
+  /** grabbed: picked up at the press, from a chord's box. Lifted without moving, it is a tap. */
+  private drag: { x: number; y: number; grabbed?: boolean } | null = null;
   /** The text tool: the typed text under the pointer, which moves with it. */
   private textDrag: { at: number; x: number; y: number } | null = null;
   /** The last tap on a typed text, kept to see whether the next tap makes it a double tap. */
@@ -387,7 +391,8 @@ export class Stage {
       if (this.press && this.host.tool().kind === 'text') {
         const [px, py] = this.toPage(e);
         this.press.travel = Math.max(this.press.travel, Math.hypot(px - this.press.x, py - this.press.y));
-        if (this.textDrag) {
+        if (this.textDrag && this.press.travel > 0) {
+          this.showDragIcon(px, py);
           this.host.dragText(this.textDrag.at, px - this.textDrag.x, py - this.textDrag.y);
           this.redrawInkSoon();
         }
@@ -395,6 +400,8 @@ export class Stage {
       }
       if (this.drag) {
         const [px, py] = this.toPage(e);
+        if (this.press) this.press.travel = Math.max(this.press.travel, Math.hypot(px - this.press.x, py - this.press.y));
+        if (px !== this.drag.x || py !== this.drag.y) this.showDragIcon(px, py);
         this.host.dragPicked(px - this.drag.x, py - this.drag.y);
         this.redrawInkSoon();
         return;
@@ -477,6 +484,11 @@ export class Stage {
       const at = this.host.textAt(px, py);
       this.textDrag = at === null ? null : { at, x: px, y: py };
     } else if (tool.kind === 'pen') {
+      // A chord's box draws nothing: a press there takes the chord.
+      if (this.host.grabChord(px, py)) {
+        this.drag = { x: px, y: py, grabbed: true };
+        return;
+      }
       if (this.host.canPickUp(px, py)) this.hold = { timer: window.setTimeout(() => this.pickUp(), HOLD_MS), x: px, y: py };
       this.stroke = { width: tool.width, points: [px, py] };
       setInkStyle(this.inkCtx);
@@ -547,10 +559,17 @@ export class Stage {
 
   private endDraw(cancel: boolean): void {
     this.cancelHold();
+    this.dragIcon.style.display = 'none';
     if (this.drag) {
+      const { grabbed } = this.drag;
+      const press = this.press;
       this.drag = null;
-      if (cancel) this.host.cancelPicked();
+      this.press = null;
+      const tap = grabbed && !cancel && press && isTap(performance.now() - press.time, press.travel);
+      if (cancel || tap) this.host.cancelPicked();
       else this.host.dropPicked();
+      // A tap on a chord's box opens the chord dialog.
+      if (tap) this.host.noteTapped(press.x, press.y, false);
       this.redrawInk();
       return;
     }
@@ -616,6 +635,14 @@ export class Stage {
     this.lastTextTap = drag && !double ? { ...tap, at: drag.at } : null;
     this.host.textTapped(tap.x, tap.y, drag?.at ?? null, double);
     this.redrawInk();
+  }
+
+  /** Shows the drag icon beside the pen at (px, py) on the page. */
+  private showDragIcon(px: number, py: number): void {
+    const style = this.dragIcon.style;
+    style.left = `${(px / PAGE_W) * 100}%`;
+    style.top = `${(py / PAGE_H) * 100}%`;
+    style.display = 'block';
   }
 
   private moveEraserCursor(e: { clientX: number; clientY: number }): void {

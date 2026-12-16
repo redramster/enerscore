@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACCIDENTALS, chordName, chordStrokes, findChordAt, isMinor, MENU_SUFFIXES, minorOf, placedChords, ROOTS, setAccidental, setBass, setSuffix } from './chords';
+import { ACCIDENTALS, chordBoxAt, chordName, chordStrokes, findChordAt, isMinor, MENU_SUFFIXES, minorOf, placedChords, ROOTS, setAccidental, setBass, setSuffix } from './chords';
 import { hasGlyph } from './glyphs';
 import { createScore, parseScore, serializeScore, type Stroke } from './model';
 
@@ -47,6 +47,16 @@ describe('tap on a chord', () => {
     expect(findChordAt(strokes, X + 1, Y - 2)).toMatchObject({ on: 'root' });
     expect(findChordAt(strokes, (c.rootRight + c.right) / 2, Y - 1)).toMatchObject({ on: 'suffix' });
     expect(findChordAt(strokes, c.right + 5, Y)).toBeNull();
+  });
+
+  it('finds a chord by its box: over the letters and the space between them, but not right of the chord', () => {
+    const strokes = chordStrokes({ root: 'A', suffix: 'm7' }, X, Y);
+    const [c] = placedChords(strokes);
+    expect(chordBoxAt(strokes, c.x + 0.3, c.top + 0.3)).toMatchObject({ root: 'A' });   // an empty corner of the box
+    expect(chordBoxAt(strokes, (c.rootRight + c.right) / 2, c.bottom + 0.5)).toMatchObject({ root: 'A' });
+    expect(chordBoxAt(strokes, c.x - 0.5, Y - 1)).toMatchObject({ root: 'A' });
+    expect(chordBoxAt(strokes, c.right + 0.3, Y - 1)).toBeNull();   // where a flat or an "m" is written
+    expect(chordBoxAt(strokes, c.x + 1, c.top - 2)).toBeNull();
   });
 
   it('makes the minor form of a suffix', () => {
