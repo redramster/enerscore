@@ -3,7 +3,7 @@ import type { Account, AuthState, GoogleAuth } from '../google/auth';
 import { loadGoogle } from '../google/gis';
 import { History, pageToShow, type Command } from '../history';
 import {
-  addPlaylist, addScore, deletePlaylist, deleteScore, duplicateScore, listPlaylists, listScores, loadScore, markExported, renameScore, saveScore, savePlaylist, type Entry, addPdf, addScoreWithPdf, loadFile,
+  addPlaylist, addScore, deletePlaylist, deleteScore, duplicateScore, listPlaylists, listScores, loadScore, markExported, hasUnversionedChanges, renameScore, saveScore, savePlaylist, type Entry, addPdf, addScoreWithPdf, loadFile,
 } from '../library';
 import { moveItem, placeInPlaylist, withScore, withScores, type Playlist } from '../playlists';
 import { layout, ledgerLines, snapToStave } from '../layout';
@@ -64,7 +64,7 @@ const NOTICE_MS = 6000;
 /** A written letter is read after the pen rests this long, so a letter can have several strokes. */
 const LETTER_PAUSE_MS = 900;
 
-export type RowAction = 'open' | 'rename' | 'duplicate' | 'playlists' | 'removeFromPlaylist' | 'export' | 'pdf' | 'delete';
+export type RowAction = 'open' | 'rename' | 'duplicate' | 'playlists' | 'removeFromPlaylist' | 'export' | 'pdf' | 'saveVersion' | 'delete';
 
 export type LibraryTab = 'scores' | 'pdfs' | 'playlists';
 
@@ -78,6 +78,10 @@ export type AppView = {
   /** The playlist shown on the Playlists tab, or null for the list of playlists. */
   openPlaylist: string | null;
   scoreName: string | null;
+  /** The open score changed after the last version that Drive keeps, or has none. */
+  unversioned: boolean;
+  /** Save version of the open score is under way. */
+  savingVersion: boolean;
   /** The open score is an imported PDF: its pages are fixed and it has no staves of ours. */
   pdf: boolean;
   /** On a PDF: notes and signs snap to the staffs found on it. Off: the pen draws plain ink. */
@@ -114,6 +118,10 @@ const isField = (t: EventTarget | null) => t instanceof Element && t.closest('in
 export class AppController {
   private score: Score | null = null;
   private currentId: string | null = null;
+  private unversioned = false;
+  private savingVersion = false;
+  /** Counts the changes to the open score, so Save version can tell whether one came during the save. */
+  private edits = 0;
   private pageIndex = 0;
   private toolKind: ToolKind = 'pen';
   private penIndex = 1;
@@ -212,6 +220,8 @@ export class AppController {
       playlists: this.playlists,
       openPlaylist: this.openPlaylistId,
       scoreName: s?.name ?? null,
+      unversioned: this.unversioned,
+      savingVersion: this.savingVersion,
       pdf: s?.pdf !== undefined,
       musicTools: s?.pdf !== undefined && s.pdf.tools !== false,
       pageIndex: this.pageIndex,
@@ -288,7 +298,7 @@ export class AppController {
         if (this.score && firstTapMarked && this.note && this.history.discard(this.score, this.note.command)) {
           this.note = null;
           this.stage!.redrawInk();
-          this.saver.schedule();
+          this.noteChange();
         }
         this.showRename(null);
       },
@@ -339,8 +349,15 @@ export class AppController {
   // ---------------------------------------------------------------- state changes
 
   private changed(): void {
-    this.saver.schedule();
+    this.noteChange();
     this.emit();
+  }
+
+  /** The open score changed: write it soon, and it is no longer the version in Drive. */
+  private noteChange(): void {
+    this.edits++;
+    this.unversioned = true;
+    this.saver.schedule();
   }
 
   private authChanged(): void {
@@ -882,6 +899,12 @@ export class AppController {
     }
     this.score = next;
     this.currentId = id;
+    this.unversioned = false;
+    void hasUnversionedChanges(id).then(changed => {
+      if (!changed || this.currentId !== id) return;
+      this.unversioned = true;
+      this.emit();
+    }, () => {});
     this.pageIndex = 0;
     this.history.clear();
     this.remember(id);
@@ -891,7 +914,7 @@ export class AppController {
     this.stage?.refit();
     this.emit();
     if (next.pdf && this.pdfPages?.file !== next.pdf.file) void this.loadPdf(next.pdf.file);
-    if (bolder) this.saver.schedule();
+    if (bolder) this.noteChange();
   }
 
   private closePdf(): void {
@@ -1279,6 +1302,24 @@ export class AppController {
     if (this.screen === 'library') await this.refreshLibrary();
   }
 
+  /** Uploads the open score and tells Drive to keep that version. */
+  async saveOpenVersion(): Promise<void> {
+    if (!this.score || !this.currentId || this.savingVersion) return;
+    const id = this.currentId;
+    this.stage?.finishInput();
+    await this.saver.flush();
+    const edits = this.edits;
+    this.savingVersion = true;
+    this.showNotice('Saving a version in Google Drive…');
+    this.emit();
+    const result = await this.sync.saveVersion(id);
+    this.savingVersion = false;
+    // A change during the save is not in the kept version.
+    if (result.saved && this.currentId === id && this.edits === edits) this.unversioned = false;
+    this.showNotice(result.message);
+    this.emit();
+  }
+
   async exportOpenScore(): Promise<void> {
     if (!this.score || !this.currentId) return;
     this.stage?.finishInput();
@@ -1327,6 +1368,13 @@ export class AppController {
     if (action === 'playlists') return this.openDialog({ kind: 'scorePlaylists', entry });
     if (action === 'removeFromPlaylist') {
       if (this.openPlaylistId) await this.setInPlaylist(this.openPlaylistId, entry.id, false);
+      return;
+    }
+    if (action === 'saveVersion') {
+      this.showNotice('Saving a version in Google Drive…');
+      this.emit();
+      this.showNotice((await this.sync.saveVersion(entry.id)).message);
+      this.emit();
       return;
     }
     if (action === 'duplicate') {

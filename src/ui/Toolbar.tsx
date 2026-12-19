@@ -1,17 +1,36 @@
 import { useApp } from './context';
 import { Icons } from './icons';
 
-/** The bar at the top of the score screen: back, the name, zoom and the pages. */
+/**
+ * The bar at the top of the score screen: back, the name, Save version, zoom and the pages.
+ * Versions live in Google Drive, so the * and Save show only for a user of Google sign-in.
+ */
 export function Toolbar() {
   const [view, app] = useApp();
   const has = view.scoreName !== null;
+  const versions = has && view.auth.state !== 'signedOut';
+  const unsaved = versions && view.unversioned;
 
   return (
     <div id="toolbar">
       <button className="tb" id="backBtn" title="All scores" aria-label="All scores" onClick={() => void app.showLibrary()}>
         {Icons.prev}
       </button>
-      <span id="scoreName">{view.scoreName ?? 'Enerscore'}</span>
+      <span id="scoreName">
+        <span className="name">{view.scoreName ?? 'Enerscore'}</span>
+        {unsaved && <span className="unversioned" title="Changed since the last version saved in Google Drive">*</span>}
+      </span>
+      {versions && (
+        <button
+          className="tb"
+          title={unsaved ? 'Save version in Google Drive' : 'This version is saved in Google Drive'}
+          aria-label="Save version"
+          disabled={!unsaved || view.savingVersion}
+          onClick={() => void app.saveOpenVersion()}
+        >
+          {Icons.save}
+        </button>
+      )}
       <span className="grow" />
       {!view.pdf && (
         <button className="tb" title="Transpose" aria-label="Transpose" disabled={!has} onClick={() => app.openTranspose()}>

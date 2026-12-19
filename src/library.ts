@@ -18,6 +18,8 @@ export type Entry = {
   exportedAt: number | null;
   /** The Drive file of the score, or null when the score was never synced. */
   sync: SyncInfo | null;
+  /** The updatedAt of the score when Drive was last told to keep it as a version, or null. */
+  versionedAt: number | null;
   /** For an imported PDF, the id of the PDF in the file store; null for a score. */
   file: string | null;
 };
@@ -49,7 +51,7 @@ function request<T>(r: IDBRequest<T>): Promise<T> {
   });
 }
 
-function toStored(id: string, score: Score, updatedAt: number, exportedAt: number | null, sync: SyncInfo | null): Stored {
+function toStored(id: string, score: Score, updatedAt: number, exportedAt: number | null, sync: SyncInfo | null, versionedAt: number | null = null): Stored {
   return {
     id,
     name: score.name,
@@ -58,6 +60,7 @@ function toStored(id: string, score: Score, updatedAt: number, exportedAt: numbe
     updatedAt,
     exportedAt,
     sync,
+    versionedAt,
     file: score.pdf?.file ?? null,
     score: serializeScore(score),
   };
@@ -114,7 +117,7 @@ const putStored = (record: Stored, idb: IDBFactory) => withStore(idb, 'readwrite
 export async function listScores(idb: IDBFactory = indexedDB): Promise<Entry[]> {
   const all = await withStore<Stored[]>(idb, 'readonly', s => s.getAll());
   return all
-    .map(({ score: _score, ...entry }) => ({ ...entry, sync: entry.sync ?? null, file: entry.file ?? null }))
+    .map(({ score: _score, ...entry }) => ({ ...entry, sync: entry.sync ?? null, versionedAt: entry.versionedAt ?? null, file: entry.file ?? null }))
     .sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
@@ -135,10 +138,10 @@ export async function addScore(score: Score, idb: IDBFactory = indexedDB, now = 
   return id;
 }
 
-/** Writes the score over the stored one. The export time and the Drive file stay. */
+/** Writes the score over the stored one. The export time, the Drive file and the last version stay. */
 export async function saveScore(id: string, score: Score, idb: IDBFactory = indexedDB, now = Date.now()): Promise<void> {
   const before = await getStored(id, idb);
-  await putStored(toStored(id, score, now, before?.exportedAt ?? null, before?.sync ?? null), idb);
+  await putStored(toStored(id, score, now, before?.exportedAt ?? null, before?.sync ?? null, before?.versionedAt ?? null), idb);
 }
 
 export async function renameScore(id: string, name: string, idb: IDBFactory = indexedDB, now = Date.now()): Promise<void> {
@@ -194,6 +197,18 @@ export async function markExported(id: string, idb: IDBFactory = indexedDB, now 
   if (record) await putStored({ ...record, exportedAt: now }, idb);
 }
 
+/** Remembers that Drive keeps the score as it was at updatedAt. */
+export async function markVersioned(id: string, updatedAt: number, idb: IDBFactory = indexedDB): Promise<void> {
+  const record = await getStored(id, idb);
+  if (record) await putStored({ ...record, versionedAt: updatedAt }, idb);
+}
+
+/** True when the score changed after the last version that Drive keeps, or has no such version. */
+export async function hasUnversionedChanges(id: string, idb: IDBFactory = indexedDB): Promise<boolean> {
+  const record = await getStored(id, idb);
+  return !!record && (record.versionedAt ?? null) !== record.updatedAt;
+}
+
 /** never: no exported file exists. stale: the score changed after the export. */
 export function exportState(entry: Entry): 'never' | 'stale' | 'current' {
   if (entry.exportedAt === null) return 'never';
@@ -207,8 +222,9 @@ export function exportState(entry: Entry): 'never' | 'stale' | 'current' {
  */
 export async function clearSync(idb: IDBFactory = indexedDB): Promise<void> {
   const all = await withStore<Stored[]>(idb, 'readonly', s => s.getAll());
+  // A kept version is in the Drive of the other account too.
   for (const record of all) {
-    if (record.sync) await putStored({ ...record, sync: null }, idb);
+    if (record.sync || record.versionedAt) await putStored({ ...record, sync: null, versionedAt: null }, idb);
   }
   await withStore(idb, 'readwrite', s => s.clear(), DELETED);
 }

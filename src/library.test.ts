@@ -1,7 +1,7 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it } from 'vitest';
 import {
-  addScore, deleteScore, duplicateScore, exportState, forgetDeleted, listDeleted, listScores, loadRecord, loadScore, clearSync, markExported, putRemote, renameScore, saveScore, setSync, addPlaylist, applyPlaylists, deletePlaylist, listPlaylists, playlistState, savePlaylist, addPdf, loadFile, addScoreWithPdf, hasFile, putFile,
+  addScore, deleteScore, duplicateScore, exportState, forgetDeleted, listDeleted, listScores, loadRecord, loadScore, clearSync, markExported, hasUnversionedChanges, markVersioned, putRemote, renameScore, saveScore, setSync, addPlaylist, applyPlaylists, deletePlaylist, listPlaylists, playlistState, savePlaylist, addPdf, loadFile, addScoreWithPdf, hasFile, putFile,
 } from './library';
 import { createPdfScore, createScore, serializeScore } from './model';
 
@@ -20,7 +20,7 @@ describe('score library', () => {
     const idb = new IDBFactory();
     const id = await addScore(sample(), idb, 1000);
     expect(await listScores(idb)).toEqual([
-      { id, name: 'Prelude', arrangement: 'piano', pages: 1, updatedAt: 1000, exportedAt: null, sync: null, file: null },
+      { id, name: 'Prelude', arrangement: 'piano', pages: 1, updatedAt: 1000, exportedAt: null, sync: null, versionedAt: null, file: null },
     ]);
   });
 
@@ -106,7 +106,7 @@ describe('score library', () => {
 });
 
 describe('export state', () => {
-  const entry = { id: 'x', name: 'A', arrangement: 'single' as const, pages: 1, updatedAt: 2000, exportedAt: null as number | null, sync: null, file: null };
+  const entry = { id: 'x', name: 'A', arrangement: 'single' as const, pages: 1, updatedAt: 2000, exportedAt: null as number | null, sync: null, versionedAt: null, file: null };
 
   it('is "never" before the first export', () => {
     expect(exportState(entry)).toBe('never');
@@ -150,9 +150,21 @@ describe('sync records', () => {
     const idb = new IDBFactory();
     await putRemote('remote-id', serializeScore(sample('From Drive')), 5000, { ...info, localAt: 5000 }, idb);
     expect(await listScores(idb)).toEqual([
-      { id: 'remote-id', name: 'From Drive', arrangement: 'piano', pages: 1, updatedAt: 5000, exportedAt: null, sync: { ...info, localAt: 5000 }, file: null },
+      { id: 'remote-id', name: 'From Drive', arrangement: 'piano', pages: 1, updatedAt: 5000, exportedAt: null, sync: { ...info, localAt: 5000 }, versionedAt: null, file: null },
     ]);
     await expect(putRemote('bad', '{oops', 1, info, idb)).rejects.toThrow();
+  });
+
+  it('tells whether the score changed after the last version kept in Drive', async () => {
+    const idb = new IDBFactory();
+    const id = await addScore(sample(), idb, 1000);
+    expect(await hasUnversionedChanges(id, idb)).toBe(true);
+    await markVersioned(id, 1000, idb);
+    expect(await hasUnversionedChanges(id, idb)).toBe(false);
+    await saveScore(id, sample('Changed'), idb, 2000);
+    expect((await listScores(idb))[0].versionedAt).toBe(1000);
+    expect(await hasUnversionedChanges(id, idb)).toBe(true);
+    expect(await hasUnversionedChanges('missing', idb)).toBe(false);
   });
 
   it('a duplicate has no Drive file', async () => {
@@ -192,9 +204,10 @@ describe('change of Google account', () => {
     const b = await addScore(sample('B'), idb, 1000);
     await setSync(a, info, idb);
     await setSync(b, { ...info, fileId: 'f2' }, idb);
+    await markVersioned(a, 1000, idb);
     await deleteScore(b, idb);
     await clearSync(idb);
-    expect(await listScores(idb)).toEqual([expect.objectContaining({ id: a, sync: null, updatedAt: 1000 })]);
+    expect(await listScores(idb)).toEqual([expect.objectContaining({ id: a, sync: null, versionedAt: null, updatedAt: 1000 })]);
     expect(await listDeleted(idb)).toEqual([]);
   });
 });

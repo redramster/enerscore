@@ -105,7 +105,7 @@ function Dialogs() {
     case 'rename':
       return <RenameDialog initial={dialog.entry ? dialog.entry.name : (view.scoreName ?? '')} onRename={name => app.rename(name)} onCancel={close} />;
     case 'row':
-      return <RowDialog entry={dialog.entry} playlist={dialog.playlist?.name} onAction={action => void app.rowAction(action, dialog.entry)} onCancel={close} />;
+      return <RowDialog entry={dialog.entry} playlist={dialog.playlist?.name} drive={view.auth.state !== 'signedOut'} onAction={action => void app.rowAction(action, dialog.entry)} onCancel={close} />;
     case 'playlistName':
       return (
         <RenameDialog
