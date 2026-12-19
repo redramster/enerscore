@@ -170,6 +170,31 @@ describe('Syncer', () => {
     expect(copy).toMatchObject({ name: 'A (conflict copy)', text: w.text('mine') });
   });
 
+  it('makes no copy when Drive already has the text of this device', async () => {
+    // The page closed after Drive took the upload and before the app stored the result.
+    const w = world();
+    w.records.set('a', { name: 'A', text: w.text('mine'), updatedAt: 2000, sync: { fileId: 'fx', localAt: 1000, rev: 'r1' } });
+    w.files.set('fx', { scoreId: 'a', name: 'A', text: w.text('mine'), rev: 'r2', modifiedAt: 5000 });
+    expect(await w.syncer.run()).toMatchObject({ conflicts: 0, downloaded: 0, uploaded: 0, errors: [] });
+    expect(w.records.size).toBe(1);
+    expect(w.records.get('a')).toMatchObject({ updatedAt: 2000, sync: { fileId: 'fx', localAt: 2000, rev: 'r2' } });
+    expect(await w.syncer.run()).toMatchObject({ conflicts: 0, uploaded: 0 });
+  });
+
+  it('settles such a conflict on the open score too, and leaves a real one waiting', async () => {
+    const w = world();
+    w.records.set('a', { name: 'A', text: w.text('mine'), updatedAt: 2000, sync: { fileId: 'fx', localAt: 1000, rev: 'r1' } });
+    w.files.set('fx', { scoreId: 'a', name: 'A', text: w.text('mine'), rev: 'r2', modifiedAt: 5000 });
+    w.setBusy('a');
+    expect(await w.syncer.run()).toMatchObject({ waiting: 0, conflicts: 0 });
+    expect(w.records.get('a')!.sync).toEqual({ fileId: 'fx', localAt: 2000, rev: 'r2' });
+    Object.assign(w.records.get('a')!, { text: w.text('mine2'), updatedAt: 3000 });
+    Object.assign(w.files.get('fx')!, { text: w.text('theirs'), rev: 'r3' });
+    expect(await w.syncer.run()).toMatchObject({ waiting: 1, conflicts: 0 });
+    expect(w.records.get('a')!.text).toBe(w.text('mine2'));
+    expect(w.records.size).toBe(1);
+  });
+
   it('deletes the Drive file of a score that was deleted here', async () => {
     const w = world();
     w.files.set('fx', { scoreId: 'a', name: 'A', text: w.text('A'), rev: 'r1', modifiedAt: 5000 });

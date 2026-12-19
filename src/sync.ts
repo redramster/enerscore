@@ -126,11 +126,13 @@ export class Syncer {
     const [locals, deleted, remotes] = await Promise.all([this.store.list(), this.store.listDeleted(), this.drive.list()]);
     for (const action of plan(locals, remotes, deleted)) {
       const changesLocal = action.type === 'download' || action.type === 'conflict' || action.type === 'deleteLocal';
-      if (changesLocal && action.id === this.openId()) {
-        result.waiting++;
-        continue;
-      }
+      const open = changesLocal && action.id === this.openId();
       try {
+        if (open) {
+          // A conflict with the device's own text changes nothing here, so it may settle under the user.
+          if (!(action.type === 'conflict' && (await this.sameText(action.id, action.remote)))) result.waiting++;
+          continue;
+        }
         await this.apply(action, result);
       } catch (err) {
         if (this.fatal(err)) throw err;
@@ -227,6 +229,7 @@ export class Syncer {
         return;
       }
       case 'conflict': {
+        if (await this.sameText(action.id, action.remote)) return;
         const record = await this.store.loadRecord(action.id);
         if (record) await this.store.addCopy(`${record.name} (conflict copy)`, record.text);
         await this.download(action.id, action.remote);
@@ -249,6 +252,18 @@ export class Syncer {
       case 'forget':
         await this.store.forgetDeleted(action.id);
     }
+  }
+
+  /**
+   * True when Drive has the same text as this device. Then both sides changed only on
+   * paper: the page closed during an upload, after Drive took the text and before the
+   * app stored the result. The sync is stored, and no conflict copy is needed.
+   */
+  private async sameText(id: string, remote: Remote): Promise<boolean> {
+    const record = await this.store.loadRecord(id);
+    if (!record || (await this.drive.download(remote.fileId)) !== record.text) return false;
+    await this.store.setSync(id, { fileId: remote.fileId, localAt: record.updatedAt, rev: remote.rev });
+    return true;
   }
 
   private async download(id: string, remote: Remote): Promise<void> {
