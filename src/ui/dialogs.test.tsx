@@ -212,7 +212,7 @@ describe('TransposeDialog', () => {
 });
 
 describe('playlist dialogs', () => {
-  const entry = { id: 's1', name: 'Blue Bossa', arrangement: 'single' as const, pages: 1, updatedAt: 1, exportedAt: null, sync: null, file: null };
+  const entry = { id: 's1', name: 'Blue Bossa', arrangement: 'single' as const, pages: 1, updatedAt: 1, exportedAt: null, sync: null, versionedAt: null, file: null };
 
   it('ticks the playlists a score is in, and changes one at a tap', () => {
     const onToggle = vi.fn();
@@ -231,14 +231,24 @@ describe('playlist dialogs', () => {
 
   it('offers to take a score out of the playlist it is shown in', () => {
     const onAction = vi.fn();
-    render(<RowDialog entry={entry} playlist="Gig" onAction={onAction} onCancel={() => {}} />);
+    render(<RowDialog entry={entry} playlist="Gig" drive={false} onAction={onAction} onCancel={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Remove from “Gig”' }));
     expect(onAction).toHaveBeenCalledWith('removeFromPlaylist');
     cleanup();
-    render(<RowDialog entry={entry} onAction={onAction} onCancel={() => {}} />);
+    render(<RowDialog entry={entry} drive={false} onAction={onAction} onCancel={() => {}} />);
     expect(screen.queryByText(/Remove from/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Playlists…' }));
     expect(onAction).toHaveBeenCalledWith('playlists');
+  });
+
+  it('offers to save a version in Drive only while signed in to Google', () => {
+    const onAction = vi.fn();
+    render(<RowDialog entry={entry} drive={false} onAction={onAction} onCancel={() => {}} />);
+    expect(screen.queryByRole('button', { name: 'Save version in Drive' })).toBeNull();
+    cleanup();
+    render(<RowDialog entry={entry} drive onAction={onAction} onCancel={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Save version in Drive' }));
+    expect(onAction).toHaveBeenCalledWith('saveVersion');
   });
 
   it('adds the ticked scores, found by a search, in the order they were ticked', () => {

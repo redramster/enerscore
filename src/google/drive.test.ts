@@ -121,6 +121,22 @@ describe('Drive', () => {
     expect(JSON.parse(calls[0].body!)).toEqual({ trashed: true });
   });
 
+  it('marks the current revision of a file "Keep forever"', async () => {
+    const { drive, calls } = setup([{ json: { headRevisionId: 'r7', md5Checksum: 'm1' } }, { json: { id: 'r7' } }]);
+    expect(await drive.keepVersion('f1', 'm1')).toBe(true);
+    expect(calls[0].method).toBe('GET');
+    expect(calls[0].url).toContain('/drive/v3/files/f1?fields=headRevisionId,md5Checksum');
+    expect(calls[1].method).toBe('PATCH');
+    expect(calls[1].url).toContain('/drive/v3/files/f1/revisions/r7');
+    expect(JSON.parse(calls[1].body!)).toEqual({ keepForever: true });
+  });
+
+  it('does not mark a revision with other content than this device synced', async () => {
+    const { drive, calls } = setup([{ json: { headRevisionId: 'r8', md5Checksum: 'm2' } }]);
+    expect(await drive.keepVersion('f1', 'm1')).toBe(false);
+    expect(calls).toHaveLength(1);
+  });
+
   it('treats a file that is already gone as trashed', async () => {
     const { drive } = setup([{ status: 404, json: { error: { message: 'File not found' } } }]);
     await expect(drive.trash('f1')).resolves.toBeUndefined();

@@ -159,6 +159,23 @@ export class Drive implements SyncDrive {
     return this.send('PATCH', `${UPLOAD}/${fileId}`, { name }, text);
   }
 
+  /**
+   * Marks the current revision of a file "Keep forever". Drive otherwise deletes an old
+   * revision after 30 days or 100 newer revisions. rev is the content mark that this
+   * device synced last. Returns false, and marks nothing, when the file in Drive has
+   * other content, because then the revision is not the version that the user sees.
+   */
+  async keepVersion(fileId: string, rev: string): Promise<boolean> {
+    const file = await (await this.call(`${API}/${fileId}?fields=headRevisionId,md5Checksum`)).json();
+    if (!file.headRevisionId || file.md5Checksum !== rev) return false;
+    await this.call(`${API}/${fileId}/revisions/${file.headRevisionId}?fields=id`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ keepForever: true }),
+    });
+    return true;
+  }
+
   /** Moves the file to the Drive trash, where the user can still restore it for 30 days. */
   async trash(fileId: string): Promise<void> {
     try {

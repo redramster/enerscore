@@ -3,7 +3,7 @@ import type { Entry } from '../library';
 import { initial, rowDetails, rowNote, syncText, versionLabel } from './labels';
 
 const entry = (over: Partial<Entry> = {}): Entry => ({
-  id: 'a', name: 'A', arrangement: 'single', pages: 1, updatedAt: 2000, exportedAt: null, sync: null, file: null, ...over,
+  id: 'a', name: 'A', arrangement: 'single', pages: 1, updatedAt: 2000, exportedAt: null, sync: null, versionedAt: null, file: null, ...over,
 });
 const result = { uploaded: 0, downloaded: 0, deleted: 0, conflicts: 0, waiting: 0, errors: [] };
 

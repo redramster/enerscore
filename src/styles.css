@@ -67,7 +67,9 @@ button { font: inherit; color: inherit; touch-action: manipulation; }
 .tb.quiet { color: var(--muted); }
 .sep { flex: none; width: 1px; height: 24px; background: var(--line); margin: 0 6px; }
 .grow { flex: 1 1 auto; min-width: 8px; }
-#scoreName { max-width: 220px; margin-left: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+#scoreName { display: inline-flex; min-width: 0; max-width: 220px; margin-left: 2px; white-space: nowrap; font-weight: 600; }
+#scoreName .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#scoreName .unversioned { flex: none; margin-left: 2px; }
 #pageInfo { flex: none; min-width: 52px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
 @media (max-width: 800px) { #scoreName { max-width: 90px; } .sep { margin: 0 2px; } }
 @media (max-width: 640px) { #scoreName { display: none; } }

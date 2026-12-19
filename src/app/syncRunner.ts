@@ -1,6 +1,6 @@
 import type { GoogleAuth } from '../google/auth';
 import { AuthExpired, Drive } from '../google/drive';
-import { addScore, applyPlaylists, clearSync, deleteScore, forgetDeleted, hasFile, listDeleted, listScores, loadFile, loadRecord, playlistState, putFile, putRemote, setSync } from '../library';
+import { addScore, applyPlaylists, clearSync, deleteScore, forgetDeleted, hasFile, listDeleted, listScores, loadFile, markVersioned, loadRecord, playlistState, putFile, putRemote, setSync } from '../library';
 import { parseScore } from '../model';
 import { Syncer, type SyncResult } from '../sync';
 
@@ -19,7 +19,9 @@ const ACCOUNT_KEY = 'enerscore.syncAccount';
 /** Decides when to sync with Google Drive and keeps the state of the last run. */
 export class SyncRunner {
   private readonly syncer: Syncer;
+  private readonly drive: Drive;
   private timer: number | undefined;
+  private current: Promise<void> | null = null;
   private busy = false;
   private again = false;
   private last: SyncResult | null = null;
@@ -33,6 +35,7 @@ export class SyncRunner {
     openId: () => string | null,
     private readonly changed: (scores: boolean) => void,
   ) {
+    this.drive = new Drive(() => auth.token());
     this.syncer = new Syncer(
       {
         list: () => listScores(),
@@ -50,7 +53,7 @@ export class SyncRunner {
         playlistState: () => playlistState(),
         applyPlaylists: (before, after) => applyPlaylists(before, after),
       },
-      new Drive(() => auth.token()),
+      this.drive,
       openId,
       err => err instanceof AuthExpired,
     );
@@ -98,12 +101,61 @@ export class SyncRunner {
     return true;
   }
 
-  private async run(): Promise<void> {
-    if (this.auth.token() === null || !navigator.onLine) return;
-    if (this.busy) {
-      this.again = true;   // a change arrived during the run
-      return;
+  /**
+   * Uploads the latest changes of a score, then marks its revision in Drive "Keep forever".
+   * saved: Drive keeps the score as it is stored now. message: a line for the user.
+   */
+  async saveVersion(id: string): Promise<{ saved: boolean; message: string }> {
+    const fail = (message: string) => ({ saved: false, message });
+    if (this.auth.token() === null) {
+      return fail(this.auth.state === 'expired'
+        ? 'The access to Google Drive has ended. Tap your account on the Scores screen to reconnect, then save again.'
+        : 'Sign in with Google to save a version in Drive.');
     }
+    if (!navigator.onLine) return fail('Saving a version needs an internet connection.');
+    await this.runNow();
+    const entry = (await listScores()).find(e => e.id === id);
+    if (!entry) return fail('This score is no longer on this device.');
+    if (!entry.sync || entry.updatedAt > entry.sync.localAt) {
+      // With no error, the upload waits because Drive also has a change from another device.
+      return fail(this.failure
+        ? `The score could not go up to Google Drive, so no version was saved. ${this.failure}`
+        : 'Another device changed this score in Google Drive. Go back to the scores list to sync, then save again.');
+    }
+    try {
+      if (!(await this.drive.keepVersion(entry.sync.fileId, entry.sync.rev))) {
+        return fail('Another device changed this score in Google Drive just now. Try again in a moment.');
+      }
+      await markVersioned(id, entry.updatedAt);
+      return { saved: true, message: `Saved this version of "${entry.name}" in Google Drive. Drive keeps it until you remove it there.` };
+    } catch (err) {
+      if (err instanceof AuthExpired) {
+        this.auth.expire();
+        return fail('The access to Google Drive has ended. Reconnect, then save the version again.');
+      }
+      return fail(`Could not save the version. ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+
+  /** Syncs now and waits for the end. A run under way may have read the scores before the latest change, so it does not count. */
+  private async runNow(): Promise<void> {
+    window.clearTimeout(this.timer);
+    await this.current;
+    await this.run();
+  }
+
+  /** Starts a sync, or returns the run under way and asks for one more after it. */
+  private run(): Promise<void> {
+    if (this.auth.token() === null || !navigator.onLine) return Promise.resolve();
+    if (this.current) {
+      this.again = true;   // a change arrived during the run
+      return this.current;
+    }
+    this.current = this.sync().finally(() => (this.current = null));
+    return this.current;
+  }
+
+  private async sync(): Promise<void> {
     this.busy = true;
     this.changed(false);
     try {

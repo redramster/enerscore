@@ -184,18 +184,22 @@ const ROW_ACTIONS: { action: RowAction; label: string; className?: string }[] = 
   { action: 'playlists', label: 'Playlists…' },
   { action: 'export', label: 'Export score file' },
   { action: 'pdf', label: 'PDF…' },
+  { action: 'saveVersion', label: 'Save version in Drive' },
   { action: 'delete', label: 'Delete', className: 'danger' },
 ];
 
-/** The actions of a score on the list. In a playlist's view it can also leave that playlist. */
-export function RowDialog({ entry, playlist, onAction, onCancel }: { entry: Entry; playlist?: string; onAction(action: RowAction): void; onCancel(): void }) {
+/**
+ * The actions of a score on the list. In a playlist's view it can also leave that playlist.
+ * Save version needs Google Drive, so it shows only while the user is signed in.
+ */
+export function RowDialog({ entry, playlist, drive, onAction, onCancel }: { entry: Entry; playlist?: string; drive: boolean; onAction(action: RowAction): void; onCancel(): void }) {
   return (
     <Overlay onClose={onCancel}>
       <div className="card">
         <h2>{entry.name}</h2>
         <div className="choices">
           {/* A PDF cannot be exported yet. */}
-          {ROW_ACTIONS.map(({ action, label, className }) => (
+          {ROW_ACTIONS.filter(({ action }) => drive || action !== 'saveVersion').map(({ action, label, className }) => (
             <button key={action} type="button" className={`btn${className ? ` ${className}` : ''}`} onClick={() => onAction(action)}>
               {label}
             </button>
