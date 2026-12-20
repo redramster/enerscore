@@ -9,11 +9,11 @@ import { moveItem, placeInPlaylist, withScore, withScores, type Playlist } from 
 import { layout, ledgerLines, snapToStave } from '../layout';
 import { cleanLine, createScore, fileName, PEN_WIDTHS, serializeScore, type Arrangement, type LineOptions, type Score } from '../model';
 import { changeNote, findNoteAt, kindForTaps, noteStrokes } from '../notes';
-import { dropNote, moveStemTip, noteParts, shiftStrokes, stemTipAt, type NoteParts, type TipParts } from '../notemove';
+import { dropNote, moveStemTip, noteParts, seatSign, shiftStrokes, stemTipAt, type NoteParts, type TipParts } from '../notemove';
 import { findArcAt, toggleTriplet } from '../arcs';
 import { changeBeams, findBeamAt } from '../beams';
 import { changeFlags, findStemAt } from '../flags';
-import { changeSymbol, findSymbolAt } from '../symbols';
+import { changeSymbol, findSymbolAt, placedSigns, type PlacedSymbol } from '../symbols';
 import { nearStaff, penDot, penStroke } from '../pen';
 import { handDrawnStrokes, handDrawnText, scoreKey, transposeReport } from '../transpose';
 import { keyName, type Interval } from '../pitch';
@@ -426,7 +426,7 @@ export class AppController {
             ? changeFlags(strokes, stem)
             : arc
               ? toggleTriplet(strokes, arc)
-              : changeSymbol(strokes, symbol!);
+              : this.changedSymbol(strokes, symbol!);
       this.history.exec(s, { type: 'change', page, before: strokes.slice(), after });
       this.note = null;
       this.changed();
@@ -438,6 +438,13 @@ export class AppController {
     this.history.exec(s, command);
     this.note = { command, taps: 1, x, y: pitchY };
     this.changed();
+  }
+
+  /** The strokes with a tapped sign or rest changed to the next kind. A sign before a note stays seated before it. */
+  private changedSymbol(strokes: Stroke[], symbol: PlacedSymbol): Stroke[] {
+    const after = changeSymbol(strokes, symbol);
+    const changed = placedSigns(after).find(s => s.start === symbol.start);
+    return changed ? seatSign(after, changed) : after;
   }
 
   // ---------------------------------------------------------------- dragging a note or chord

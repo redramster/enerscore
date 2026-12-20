@@ -3,13 +3,13 @@ import { changeFlags, findStemAt, placedStems } from './flags';
 import { layout, ledgerLines } from './layout';
 import { createScore, type Stroke } from './model';
 import { beamFor, changeBeams, placedBeams } from './beams';
-import { dropNote, moveNote, moveStemTip, noteParts, shiftStrokes, stemTipAt } from './notemove';
+import { dropNote, moveNote, moveStemTip, noteParts, seatSign, shiftStrokes, stemTipAt } from './notemove';
 import { chordName, chordStrokes, placedChords } from './chords';
 import { findHead, findNoteAt, noteStrokes } from './notes';
 import { LONGEST_STEM, SHORTEST_STEM, stemFor } from './stems';
 import { penStroke } from './pen';
 import { signStrokes } from './signs';
-import { placedSigns } from './symbols';
+import { changeSymbol, placedSigns } from './symbols';
 
 const score = createScore('A');
 const top = layout(score, 0).systems[0].staves[0].top;
@@ -322,5 +322,36 @@ describe('moving a note by semitones', () => {
     const parts = noteParts(strokes, f, 0, 80, top + 5)!;
     expect(signs(dropNote(strokes, parts, 0, -1.2, f, 0))).toEqual([]);   // B♭4, from the key
     expect(signs(dropNote(strokes, parts, 0, -2.4, f, 0))).toEqual([{ kind: 'natural', x: 77.1, y: top + 4 }]);   // B♮4
+  });
+});
+
+describe('seating a sign before its note', () => {
+  const signs = (strokes: Stroke[]) => placedSigns(strokes).map(s => ({ kind: s.kind, x: s.x, y: s.y }));
+
+  it('goes to the note on its own line or space in a chord', () => {
+    // C5 and D5 in a chord; a sharp drawn a little high and wide of C5.
+    const strokes = [...noteStrokes('filled', 80, top + 3), ...noteStrokes('filled', 80, top + 2), ...signStrokes('sharp', 75, top + 3)];
+    const [sharp] = placedSigns(strokes);
+    expect(signs(seatSign(strokes, sharp))).toEqual([{ kind: 'sharp', x: 77.1, y: top + 3 }]);
+  });
+
+  it('stays seated when a tap changes it', () => {
+    const strokes = [...signStrokes('flat', 76.8, top + 3), ...noteStrokes('filled', 80, top + 3)];
+    // flat, sharp, natural, flat: each at the place a dragged note gives it.
+    let now = strokes;
+    const seen: { kind: string; x: number }[] = [];
+    for (let k = 0; k < 3; k++) {
+      const [sign] = placedSigns(now);
+      const changed = changeSymbol(now, sign);
+      now = seatSign(changed, placedSigns(changed).find(s => s.start === sign.start)!);
+      seen.push({ kind: placedSigns(now)[0].kind, x: placedSigns(now)[0].x });
+    }
+    expect(seen).toEqual([{ kind: 'sharp', x: 77.1 }, { kind: 'natural', x: 77.1 }, { kind: 'flat', x: 76.8 }]);
+  });
+
+  it('moves with the note after it is seated', () => {
+    const strokes = [...signStrokes('sharp', 74, top + 3), ...noteStrokes('filled', 80, top + 3)];
+    const seated = seatSign(strokes, placedSigns(strokes)[0]);
+    expect(noteParts(seated, score, 0, 80, top + 3)!.sign).toMatchObject({ kind: 'sharp' });
   });
 });

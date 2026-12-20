@@ -3,6 +3,7 @@ import { beamEnds, beamFor, joinStemsToBeam, stemToBeam } from './beams';
 import type { Command } from './history';
 import { layout, snapToStave } from './layout';
 import type { Score, Stroke } from './model';
+import { seatSign } from './notemove';
 import { recognizeRest, restStrokes } from './rests';
 import { recognizeSign, signStrokes } from './signs';
 import { stemFor } from './stems';
@@ -29,8 +30,16 @@ export function penStroke(score: Score, page: number, drawn: Stroke): Command | 
   const arc = arcFor(drawn, pageStrokes);
   const sign = arc ? null : recognizeSign(drawn);
   const rest = arc || sign ? null : recognizeRest(drawn);
-  // A flat or sharp sits on its pitch, like a note.
-  const shape = arc ?? (sign ? signStrokes(sign.kind, sign.x, snapToStave(score, page, sign.y)) : rest ? restStrokes('quarter', rest.x, rest.y) : null);
+  if (sign) {
+    // A flat or sharp sits on its pitch, like a note. Just left of a note, it goes before that note.
+    const y = snapToStave(score, page, sign.y);
+    const strokes = signStrokes(sign.kind, sign.x, y);
+    const added = [...pageStrokes, ...strokes];
+    const seated = seatSign(added, { kind: sign.kind, x: sign.x, y, start: pageStrokes.length, count: strokes.length });
+    if (seated !== added) return { type: 'change', page, before: pageStrokes.slice(), after: seated };
+    return { type: 'addStrokes', page, strokes };
+  }
+  const shape = arc ?? (rest ? restStrokes('quarter', rest.x, rest.y) : null);
   return shape ? { type: 'addStrokes', page, strokes: shape } : null;
 }
 
