@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { INTERVALS, intervalBetweenKeys, keyName, keyTonic, spellKeyInterval, transposeKey, transposePitch, type Interval, type Pitch } from './pitch';
+import { INTERVALS, intervalBetweenKeys, keyName, keyTonic, semitoneOf, spellChromatic, spellKeyInterval, transposeKey, transposePitch, type Interval, type Pitch } from './pitch';
 
 const p = (name: string): Pitch => {
   const m = /^([A-G])(bb|##|b|#)?(\d)$/.exec(name)!;
@@ -69,5 +69,34 @@ describe('keys', () => {
     expect(intervalBetweenKeys(0, -1, 'down')).toMatchObject({ steps: -4, semitones: -7 });   // C → F, down a 5th
     expect(intervalBetweenKeys(0, 1, 'up')).toMatchObject({ steps: 4, semitones: 7 });   // C → G, up a 5th
     expect(intervalBetweenKeys(2, 2)).toMatchObject({ steps: 0, semitones: 0 });
+  });
+});
+
+describe('spellChromatic', () => {
+  /** The names of the notes from a start, one semitone at a time. */
+  const walk = (start: string, fifths: number, count: number) => {
+    const from = semitoneOf(p(start));
+    const step = Math.sign(count);
+    return Array.from({ length: Math.abs(count) }, (_, k) => name(spellChromatic(from + step * (k + 1), fifths, step > 0)));
+  };
+
+  it('goes up by sharps and down by flats in C major', () => {
+    expect(walk('C4', 0, 12)).toEqual(['C#4', 'D4', 'D#4', 'E4', 'F4', 'F#4', 'G4', 'G#4', 'A4', 'A#4', 'B4', 'C5']);
+    expect(walk('C5', 0, -12)).toEqual(['B4', 'Bb4', 'A4', 'Ab4', 'G4', 'Gb4', 'F4', 'E4', 'Eb4', 'D4', 'Db4', 'C4']);
+  });
+
+  it('writes the notes of the key as the key has them', () => {
+    // F major: B is flat.
+    expect(walk('A4', -1, 3)).toEqual(['Bb4', 'B4', 'C5']);
+    expect(walk('C5', -1, -2)).toEqual(['B4', 'Bb4']);
+    // D major: F and C are sharp.
+    expect(walk('E4', 2, 2)).toEqual(['F4', 'F#4']);
+  });
+
+  it('uses E♯, B♯, F♭ and C♭ only when the key has them', () => {
+    expect(name(spellChromatic(semitoneOf(p('C5')) - 1, -1, false))).toBe('B4');
+    expect(name(spellChromatic(semitoneOf(p('F4')), 0, true))).toBe('F4');
+    // G♭ major has C♭.
+    expect(name(spellChromatic(semitoneOf(p('B4')), -6, false))).toBe('Cb5');
   });
 });

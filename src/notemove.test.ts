@@ -8,6 +8,8 @@ import { chordName, chordStrokes, placedChords } from './chords';
 import { findHead, findNoteAt, noteStrokes } from './notes';
 import { LONGEST_STEM, SHORTEST_STEM, stemFor } from './stems';
 import { penStroke } from './pen';
+import { signStrokes } from './signs';
+import { placedSigns } from './symbols';
 
 const score = createScore('A');
 const top = layout(score, 0).systems[0].staves[0].top;
@@ -67,8 +69,11 @@ describe('moving a note', () => {
     expect(ledgers(strokes)).toHaveLength(2);
     const parts = noteParts(strokes, score, 0, 80, top - 4)!;
     expect(ledgers(dropNote(strokes, parts, 0, 6, score, 0))).toHaveLength(0);   // into the stave
-    expect(ledgers(dropNote(strokes, parts, 0, -2.1, score, 0)).map(l => l.points[1])).toEqual([top - 2, top - 4, top - 6]);
-    expect(ledgers(dropNote(strokes, parts, 0, 13.9, score, 0)).map(l => l.points[1])).toEqual([top + 10]);   // below the stave
+    // C6 up four semitones is E6.
+    expect(ledgers(dropNote(strokes, parts, 0, -4.8, score, 0)).map(l => l.points[1])).toEqual([top - 2, top - 4, top - 6]);
+    // E4 down four semitones is C4, below the stave.
+    const low = fullNote(80, top + 8);
+    expect(ledgers(dropNote(low, noteParts(low, score, 0, 80, top + 8)!, 0, 4.8, score, 0)).map(l => l.points[1])).toEqual([top + 10]);
   });
 });
 
@@ -116,7 +121,7 @@ describe('moving a beamed note', () => {
   it('puts the beams on the new stem tip when the note is dropped', () => {
     const strokes = beamed();
     const parts = noteParts(strokes, score, 0, 80, top + 6)!;
-    const dropped = dropNote(strokes, parts, -2, -3.2, score, 0);
+    const dropped = dropNote(strokes, parts, -2, -6, score, 0);   // G4 up five semitones is C5
     const [beam] = placedBeams(dropped);
     expect(beam.beams).toBe(2);
     expect(heads(dropped).map(h => h.y)).toContain(top + 3);
@@ -263,5 +268,59 @@ describe('moving a stem tip', () => {
     expect(beam.right.tipY).toBeCloseTo(end.tipY - 2, 2);
     const middle = placedStems(moved).find(st => Math.abs(st.x - 87) < 1)!;
     expect(onBeam(moved, middle)).toBeLessThan(0.01);
+  });
+});
+
+describe('moving a note by semitones', () => {
+  // In the treble clef the bottom line is E4: top + 8 is E4, top + 5 is A4, top + 3 is C5.
+  const signs = (strokes: Stroke[]) => placedSigns(strokes).map(s => ({ kind: s.kind, x: s.x, y: s.y }));
+  const keyed = (fifths: number) => {
+    const s = createScore('K');
+    s.pages[0].lines = [{ key: fifths }];
+    return s;
+  };
+
+  it('shows a sharp going up and a flat going down', () => {
+    const strokes = [other, ...noteStrokes('filled', 80, top + 3)];   // C5
+    const parts = noteParts(strokes, score, 0, 80, top + 3)!;
+    const up = dropNote(strokes, parts, 0, -1.2, score, 0);
+    expect(heads(up)[0].y).toBe(top + 3);
+    expect(signs(up)).toEqual([{ kind: 'sharp', x: 77.1, y: top + 3 }]);   // C♯5
+    const down = dropNote(strokes, parts, 0, 2.4, score, 0);
+    expect(heads(down)[0].y).toBe(top + 4);
+    expect(signs(down)).toEqual([{ kind: 'flat', x: 76.8, y: top + 4 }]);   // B♭4
+    expect(signs(dropNote(strokes, parts, 0, -2.4, score, 0))).toEqual([]);   // D5
+  });
+
+  it('moves a small drag by nothing and keeps the note in place', () => {
+    const strokes = [other, ...noteStrokes('filled', 80, top + 3)];
+    const parts = noteParts(strokes, score, 0, 80, top + 3)!;
+    expect(heads(dropNote(strokes, parts, 0, 0.5, score, 0))[0].y).toBe(top + 3);
+  });
+
+  it('takes the sign beside the note with it, and changes it', () => {
+    const strokes = [other, ...signStrokes('sharp', 77.1, top + 3), ...noteStrokes('filled', 80, top + 3), other];   // C♯5
+    const parts = noteParts(strokes, score, 0, 80, top + 3)!;
+    expect(parts.sign).toMatchObject({ kind: 'sharp' });
+    // Sideways only: the sign moves with the note as it is.
+    expect(signs(dropNote(strokes, parts, 6, 0, score, 0))).toEqual([{ kind: 'sharp', x: 83.1, y: top + 3 }]);
+    // Up a semitone from C♯5 is D5, with no sign; the old sharp is gone.
+    const up = dropNote(strokes, parts, 0, -1.2, score, 0);
+    expect(heads(up)[0].y).toBe(top + 2);
+    expect(signs(up)).toEqual([]);
+    expect(up).toHaveLength(strokes.length - 4);
+  });
+
+  it('leaves a sign that belongs to another note', () => {
+    const strokes = [...signStrokes('flat', 50, top + 3), ...noteStrokes('filled', 80, top + 3)];
+    expect(noteParts(strokes, score, 0, 80, top + 3)!.sign).toBeNull();
+  });
+
+  it('follows the key of the line', () => {
+    const f = keyed(-1);   // F major: B is flat
+    const strokes = [other, ...noteStrokes('filled', 80, top + 5)];   // A4
+    const parts = noteParts(strokes, f, 0, 80, top + 5)!;
+    expect(signs(dropNote(strokes, parts, 0, -1.2, f, 0))).toEqual([]);   // B♭4, from the key
+    expect(signs(dropNote(strokes, parts, 0, -2.4, f, 0))).toEqual([{ kind: 'natural', x: 77.1, y: top + 4 }]);   // B♮4
   });
 });
