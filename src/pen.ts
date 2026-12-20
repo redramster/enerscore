@@ -4,7 +4,7 @@ import type { Command } from './history';
 import { layout, snapToStave } from './layout';
 import type { Score, Stroke } from './model';
 import { seatSign } from './notemove';
-import { recognizeRest, restStrokes } from './rests';
+import { recognizeRest, restHeight, restStrokes } from './rests';
 import { recognizeSign, signStrokes } from './signs';
 import { stemFor } from './stems';
 
@@ -39,7 +39,8 @@ export function penStroke(score: Score, page: number, drawn: Stroke): Command | 
     if (seated !== added) return { type: 'change', page, before: pageStrokes.slice(), after: seated };
     return { type: 'addStrokes', page, strokes };
   }
-  const shape = arc ?? (rest ? restStrokes('quarter', rest.x, rest.y) : null);
+  // A rest sits at its printed height on the stave.
+  const shape = arc ?? (rest ? restStrokes('quarter', rest.x, restHeight(score, page, 'quarter', rest.y)) : null);
   return shape ? { type: 'addStrokes', page, strokes: shape } : null;
 }
 

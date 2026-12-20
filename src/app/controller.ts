@@ -13,7 +13,8 @@ import { dropNote, moveStemTip, noteParts, seatSign, shiftStrokes, stemTipAt, ty
 import { findArcAt, toggleTriplet } from '../arcs';
 import { changeBeams, findBeamAt } from '../beams';
 import { changeFlags, findStemAt } from '../flags';
-import { changeSymbol, findSymbolAt, placedSigns, type PlacedSymbol } from '../symbols';
+import { changeSymbol, findSymbolAt, placedSymbols, type PlacedSymbol } from '../symbols';
+import { restHeight, restStrokes, type RestKind } from '../rests';
 import { nearStaff, penDot, penStroke } from '../pen';
 import { handDrawnStrokes, handDrawnText, scoreKey, transposeReport } from '../transpose';
 import { keyName, type Interval } from '../pitch';
@@ -32,6 +33,8 @@ import { watchForUpdates } from '../ui/update';
 import { clamp } from '../util';
 import { createAuth } from './googleAuth';
 import { SyncRunner, type SyncView } from './syncRunner';
+
+const isRest = (s: PlacedSymbol) => s.kind !== 'sharp' && s.kind !== 'flat' && s.kind !== 'natural';
 
 /** The id of the open score, so a reload of the page returns to it. */
 const OPEN_KEY = 'enerscore.open';
@@ -154,7 +157,7 @@ export class AppController {
    * and how far. A note snaps to a line or space when dropped. A stem tip moves only up
    * or down. A chord name lands where it is.
    */
-  private picked: { page: number; before: Stroke[]; note: NoteParts | null; tip: TipParts | null; places: number[]; dx: number; dy: number } | null = null;
+  private picked: { page: number; before: Stroke[]; note: NoteParts | null; tip: TipParts | null; rest: PlacedSymbol | null; places: number[]; dx: number; dy: number } | null = null;
   /**
    * The text being typed in the text field: where, at what size, and the page's texts
    * before. at: its place in the page's list when it was there before, or null for a
@@ -426,7 +429,7 @@ export class AppController {
             ? changeFlags(strokes, stem)
             : arc
               ? toggleTriplet(strokes, arc)
-              : this.changedSymbol(strokes, symbol!);
+              : this.changedSymbol(page, strokes, symbol!);
       this.history.exec(s, { type: 'change', page, before: strokes.slice(), after });
       this.note = null;
       this.changed();
@@ -440,32 +443,37 @@ export class AppController {
     this.changed();
   }
 
-  /** The strokes with a tapped sign or rest changed to the next kind. A sign before a note stays seated before it. */
-  private changedSymbol(strokes: Stroke[], symbol: PlacedSymbol): Stroke[] {
+  /** The strokes with a tapped sign or rest changed to the next kind. A sign before a note stays seated before it, and a rest stays at its printed height. */
+  private changedSymbol(page: number, strokes: Stroke[], symbol: PlacedSymbol): Stroke[] {
     const after = changeSymbol(strokes, symbol);
-    const changed = placedSigns(after).find(s => s.start === symbol.start);
-    return changed ? seatSign(after, changed) : after;
+    const changed = placedSymbols(after).find(s => s.start === symbol.start);
+    if (!changed) return after;
+    if (!isRest(changed)) return seatSign(after, changed);
+    const kind = changed.kind as RestKind;
+    const out = after.slice();
+    out.splice(changed.start, changed.count, ...restStrokes(kind, changed.x, restHeight(this.score!, page, kind, changed.y)));
+    return out;
   }
 
   // ---------------------------------------------------------------- dragging a note or chord
 
   /** What a hold at (x, y) would pick up: with the pen a note, a stem tip or a chord name, with the chords tool a chord name. */
-  private pickable(x: number, y: number): { note: NoteParts | null; tip: TipParts | null; places: number[] } | null {
+  private pickable(x: number, y: number): { note: NoteParts | null; tip: TipParts | null; rest: PlacedSymbol | null; places: number[] } | null {
     const s = this.score;
     if (!s || this.toolKind === 'eraser' || this.toolKind === 'line') return null;
     const strokes = s.pages[this.pageIndex].strokes;
     if (this.toolKind === 'pen') {
       const note = noteParts(strokes, s, this.pageIndex, x, y);
-      if (note) return { note, tip: null, places: note.moving };
+      if (note) return { note, tip: null, rest: null, places: note.moving };
       const tip = stemTipAt(strokes, x, y);
-      if (tip) return { note: null, tip, places: [] };
+      if (tip) return { note: null, tip, rest: null, places: [] };
       // A rest or a loose sign moves as it is, like a chord name.
       const symbol = findSymbolAt(strokes, x, y);
-      if (symbol) return { note: null, tip: null, places: Array.from({ length: symbol.count }, (_, k) => symbol.start + k) };
+      if (symbol) return { note: null, tip: null, rest: isRest(symbol) ? symbol : null, places: Array.from({ length: symbol.count }, (_, k) => symbol.start + k) };
     }
     const hit = findChordAt(strokes, x, y);
     if (!hit) return null;
-    return { note: null, tip: null, places: Array.from({ length: hit.chord.count }, (_, k) => hit.chord.start + k) };
+    return { note: null, tip: null, rest: null, places: Array.from({ length: hit.chord.count }, (_, k) => hit.chord.start + k) };
   }
 
   private pickUp(x: number, y: number): boolean {
@@ -489,7 +497,7 @@ export class AppController {
     const now = chordBoxAt(s.pages[this.pageIndex].strokes, x, y);
     if (!now) return false;
     const places = Array.from({ length: now.count }, (_, k) => now.start + k);
-    this.picked = { page: this.pageIndex, before: s.pages[this.pageIndex].strokes, note: null, tip: null, places, dx: 0, dy: 0 };
+    this.picked = { page: this.pageIndex, before: s.pages[this.pageIndex].strokes, note: null, tip: null, rest: null, places, dx: 0, dy: 0 };
     this.note = null;
     return true;
   }
@@ -507,6 +515,8 @@ export class AppController {
     // A note shows where it will land while it moves, with the sign of that pitch.
     if (p.note) return dropNote(p.before, p.note, p.dx, p.dy, this.score!, p.page);
     if (p.tip) return moveStemTip(p.before, p.tip, p.dy);
+    // A rest goes sideways with the pen and stays at its printed height on the stave under it.
+    if (p.rest) return shiftStrokes(p.before, p.places, p.dx, restHeight(this.score!, p.page, p.rest.kind as RestKind, p.rest.y + p.dy) - p.rest.y);
     return shiftStrokes(p.before, p.places, p.dx, p.dy);
   }
 

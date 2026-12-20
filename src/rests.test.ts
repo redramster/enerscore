@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { STAVE_SPACE as S } from './layout';
-import type { Stroke } from './model';
+import { layout, STAVE_SPACE as S } from './layout';
+import { createPdfScore, createScore, type Stroke } from './model';
+import { penStroke } from './pen';
 import drawn from './rests.drawn.json';
-import { recognizeRest, restStrokes, type RestKind } from './rests';
+import { recognizeRest, restHeight, restStrokes, type RestKind } from './rests';
 
 const X = 100;
 const Y = 60;
@@ -72,5 +73,42 @@ describe('restStrokes', () => {
     expect(bar.points[1]).toBe(bar.points[3]);
     expect(bar.points[1] + bar.width / 2).toBeCloseTo(Y, 5);
     expect(bar.width).toBeGreaterThan(0.4 * S);
+  });
+});
+
+describe('the height of a rest', () => {
+  const score = createScore('R');
+  const top = layout(score, 0).systems[0].staves[0].top;
+
+  it('is the middle line of the nearest stave, where import puts it', () => {
+    for (const kind of ['quarter', 'eighth', 'sixteenth'] as RestKind[]) {
+      expect(restHeight(score, 0, kind, top + 0.3)).toBe(top + 2 * S);
+      expect(restHeight(score, 0, kind, top + 7.5)).toBe(top + 2 * S);
+    }
+  });
+
+  it('lets a half rest hang from the fourth line, as a whole rest, when that is nearer', () => {
+    expect(restHeight(score, 0, 'half', top + 4.4)).toBe(top + 2 * S);
+    expect(restHeight(score, 0, 'half', top + 2.6)).toBe(top + 1.5 * S);
+  });
+
+  it('stays where it is far from every stave', () => {
+    expect(restHeight(score, 0, 'quarter', 5)).toBe(5);
+  });
+
+  it('uses the line gap of a staff found on a PDF', () => {
+    const pdf = createPdfScore('P', 'f', 1);
+    pdf.pages[0].staves = [{ top: 50, space: 1.8, x0: 20, x1: 190 }];
+    expect(restHeight(pdf, 0, 'quarter', 52)).toBeCloseTo(53.6);
+  });
+
+  it('puts a zigzag drawn off the middle line on it', () => {
+    const zigzag = drawn[0] as Stroke;
+    const center = recognizeRest(zigzag)!;
+    // Move the drawn zigzag so its center is 1.3 mm above the middle line of the first stave.
+    const dy = top + 2 * S - 1.3 - center.y;
+    const moved: Stroke = { width: zigzag.width, points: zigzag.points.map((v, i) => (i % 2 ? v + dy : v)) };
+    const c = penStroke(score, 0, moved) as { strokes: Stroke[] };
+    expect(c.strokes).toEqual(restStrokes('quarter', center.x, top + 2 * S));
   });
 });
