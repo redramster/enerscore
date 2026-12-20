@@ -4,14 +4,23 @@
  * and its ledger lines are made again for the new place. A beam on its stem is drawn
  * again from the moved stem tip to the tip of the stem at its other end.
  *
+ * The ♯, ♭ or ♮ just left of the head moves with it. While the note stays on its own
+ * stave it moves by semitones, a little slower than the pen, and its sign shows the
+ * pitch it has reached: up gives sharps, down gives flats, and a note of the key has no
+ * sign (see spellChromatic). Dragged to another stave, it snaps to a line or space and
+ * keeps its sign.
+ *
  * Moving the tip of a placed stem makes the stem longer or shorter. Its flags and beams
  * follow the tip.
  */
 import { beamStrokes, placedBeams, stemsBetween, stemToLine, tipLineAt } from './beams';
 import { flagsOf, flagStroke, placedStems, type Stem } from './flags';
-import { ledgerLines, snapToStave, STAVE_SPACE as S } from './layout';
+import { layout, ledgerLines, nearestStave, snapToStave, STAVE_SPACE as S, type StaveLayout } from './layout';
 import type { Score, Stroke } from './model';
 import { findHead, findNoteAt } from './notes';
+import { keyAlter, pitchAtStep, semitoneOf, spellChromatic, stepOf, type Pitch } from './pitch';
+import { signStrokes, type SignKind } from './signs';
+import { placedSigns, type PlacedSymbol } from './symbols';
 import { joint, stemTip } from './stems';
 
 const SAME = 0.03;
@@ -31,6 +40,8 @@ export interface NoteParts {
   beams: BeamOn[];
   /** The two end stems of the beam that holds its stem from between them, or null. */
   under: { left: Stem; right: Stem } | null;
+  /** The ♯, ♭ or ♮ just left of the head, or null. */
+  sign: PlacedSymbol | null;
 }
 
 /** Beams on a stem: their places in the stroke list, from the one at the tips, the stem at the other end, and the stems between whose tips are on the beam. */
@@ -67,7 +78,82 @@ export function noteParts(strokes: Stroke[], score: Score, pageIndex: number, x:
   const ledgers = ledgerLines(score, pageIndex, note.x, note.y)
     .map(want => strokes.findIndex(s => same(s, want)))
     .filter(i => i >= 0);
-  return { x: note.x, y: note.y, moving, ledgers, head: note.head, stem, beams, under };
+  return { x: note.x, y: note.y, moving, ledgers, head: note.head, stem, beams, under, sign: signOf(strokes, note.x, note.y) };
+}
+
+/** How far left of the head a sign's anchor may be, and still belong to it. */
+const SIGN_NEAR = 0.6 * S;
+const SIGN_FAR = 2.2 * S;
+/** Where a sign goes left of the head, as for an imported note: a flat by its stem, a sharp and a natural by their center. */
+const SIGN_OFFSET: Record<SignKind, number> = { flat: 3.2, sharp: 2.9, natural: 2.9 };
+
+/** The sign on the pitch of the head at (x, y), just left of it, or null. The nearest one wins. */
+function signOf(strokes: Stroke[], x: number, y: number): PlacedSymbol | null {
+  let best: PlacedSymbol | null = null;
+  for (const s of placedSigns(strokes)) {
+    const gap = x - s.x;
+    if (Math.abs(s.y - y) > SAME || gap < SIGN_NEAR || gap > SIGN_FAR) continue;
+    if (!best || s.x > best.x) best = s;
+  }
+  return best;
+}
+
+const ALTER: Record<SignKind, number> = { sharp: 1, flat: -1, natural: 0 };
+const kindOf = (s: PlacedSymbol | null) => (s ? (s.kind as SignKind) : null);
+
+/** The pen moves this many stave spaces per semitone, so each semitone is easy to hit. */
+const SEMITONE_GEAR = 0.6;
+/** A note goes as far as four ledger lines from its stave, as when it is placed. */
+const LOWEST_STEP = -8;
+const HIGHEST_STEP = 16;
+
+/** Where a dragged note lands: its height, and its sign (null for none). keep: the note keeps the sign it had. */
+interface Landing {
+  y: number;
+  sign: SignKind | null;
+  keep: boolean;
+}
+
+/** The stave of a note and the key of its line. */
+function staveOf(score: Score, pageIndex: number, y: number): { stave: StaveLayout; fifths: number } | null {
+  const stave = nearestStave(score, pageIndex, y);
+  if (!stave) return null;
+  const system = layout(score, pageIndex).systems.find(sys => sys.staves.some(st => st.top === stave.top));
+  return { stave, fifths: system?.key ?? 0 };
+}
+
+/**
+ * Where the note lands after the pen moved by dy. On its own stave it moves by
+ * semitones, so its sign changes; on another stave it snaps to a line or space.
+ */
+export function landing(score: Score, pageIndex: number, parts: NoteParts, dy: number): Landing {
+  const home = staveOf(score, pageIndex, parts.y);
+  const there = nearestStave(score, pageIndex, parts.y + dy);
+  // The pen goes farther than the note, so past the ledger lines it still moves the note on its own stave.
+  if (!home || (there && there.top !== home.stave.top)) {
+    return { y: snapToStave(score, pageIndex, parts.y + dy), sign: kindOf(parts.sign), keep: true };
+  }
+  const { stave, fifths } = home;
+  const space = stave.space ?? S;
+  const half = space / 2;
+  const bottom = stave.top + 4 * space;
+  const step = Math.round((bottom - parts.y) / half);
+  const start = pitchAtStep(step, stave.clef, 0);
+  const kind = kindOf(parts.sign);
+  start.alter = kind ? ALTER[kind] : keyAlter(start.letter, fifths);
+  let semitones = Math.round(-dy / (SEMITONE_GEAR * space));
+  if (semitones === 0) return { y: parts.y, sign: kindOf(parts.sign), keep: true };
+  let pitch: Pitch;
+  for (;;) {
+    pitch = spellChromatic(semitoneOf(start) + semitones, fifths, semitones > 0);
+    const at = stepOf(pitch, stave.clef);
+    if (at >= LOWEST_STEP && at <= HIGHEST_STEP) break;
+    semitones -= Math.sign(semitones);
+  }
+  const y = snapToStave(score, pageIndex, bottom - stepOf(pitch, stave.clef) * half);
+  const alter = pitch.alter - keyAlter(pitch.letter, fifths) === 0 ? null : pitch.alter;
+  const sign: SignKind | null = alter === null ? null : alter > 0 ? 'sharp' : alter < 0 ? 'flat' : 'natural';
+  return { y, sign, keep: false };
 }
 
 function beamsOn(strokes: Stroke[], stem: Stem): BeamOn[] {
@@ -123,20 +209,27 @@ export function moveNote(strokes: Stroke[], parts: NoteParts, dx: number, dy: nu
 }
 
 /**
- * The strokes after the note is dropped (dx, dy) from where it was: it snaps to the
- * nearest line or space, and gets the ledger lines of its new place.
+ * The strokes after the note is dropped (dx, dy) from where it was, and while it is
+ * dragged, so the pitch and its sign show before the pen lifts. It lands as landing()
+ * says, and gets the ledger lines of its new place.
  */
 export function dropNote(strokes: Stroke[], parts: NoteParts, dx: number, dy: number, score: Score, pageIndex: number): Stroke[] {
-  const y = snapToStave(score, pageIndex, parts.y + dy);
-  const sy = y - parts.y;
+  const land = landing(score, pageIndex, parts, dy);
+  const sy = land.y - parts.y;
   const moving = new Set(parts.moving);
   const ledgers = new Set(parts.ledgers);
+  const old = parts.sign;
+  const inSign = (i: number) => old !== null && i >= old.start && i < old.start + old.count;
   const beams = movedBeams(strokes, parts, dx, sy);
+  const x = parts.x + dx;
+  const sign = land.keep
+    ? old ? strokes.slice(old.start, old.start + old.count).map(s => shift(s, dx, sy)) : []
+    : land.sign ? signStrokes(land.sign, x - SIGN_OFFSET[land.sign], land.y) : [];
   const out: Stroke[] = [];
   strokes.forEach((s, i) => {
-    if (ledgers.has(i)) return;
+    if (ledgers.has(i) || inSign(i)) return;
     out.push(beams.get(i) ?? (moving.has(i) ? shift(s, dx, sy) : s));
-    if (i === parts.head) out.push(...ledgerLines(score, pageIndex, parts.x + dx, y));
+    if (i === parts.head) out.push(...ledgerLines(score, pageIndex, x, land.y), ...sign);
   });
   return out;
 }

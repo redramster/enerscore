@@ -9,7 +9,7 @@ import { moveItem, placeInPlaylist, withScore, withScores, type Playlist } from 
 import { layout, ledgerLines, snapToStave } from '../layout';
 import { cleanLine, createScore, fileName, PEN_WIDTHS, serializeScore, type Arrangement, type LineOptions, type Score } from '../model';
 import { changeNote, findNoteAt, kindForTaps, noteStrokes } from '../notes';
-import { dropNote, moveNote, moveStemTip, noteParts, shiftStrokes, stemTipAt, type NoteParts, type TipParts } from '../notemove';
+import { dropNote, moveStemTip, noteParts, shiftStrokes, stemTipAt, type NoteParts, type TipParts } from '../notemove';
 import { findArcAt, toggleTriplet } from '../arcs';
 import { changeBeams, findBeamAt } from '../beams';
 import { changeFlags, findStemAt } from '../flags';
@@ -492,12 +492,13 @@ export class AppController {
     if (!p || !this.score) return;
     p.dx = dx;
     p.dy = dy;
-    this.score.pages[p.page].strokes = this.pickedStrokes(p, false);
+    this.score.pages[p.page].strokes = this.pickedStrokes(p);
   }
 
   /** The page's strokes with the picked thing moved: while it is dragged, or dropped. */
-  private pickedStrokes(p: NonNullable<typeof this.picked>, drop: boolean): Stroke[] {
-    if (p.note) return drop ? dropNote(p.before, p.note, p.dx, p.dy, this.score!, p.page) : moveNote(p.before, p.note, p.dx, p.dy);
+  private pickedStrokes(p: NonNullable<typeof this.picked>): Stroke[] {
+    // A note shows where it will land while it moves, with the sign of that pitch.
+    if (p.note) return dropNote(p.before, p.note, p.dx, p.dy, this.score!, p.page);
     if (p.tip) return moveStemTip(p.before, p.tip, p.dy);
     return shiftStrokes(p.before, p.places, p.dx, p.dy);
   }
@@ -508,7 +509,7 @@ export class AppController {
     this.picked = null;
     const s = this.score;
     if (!p || !s) return;
-    const after = this.pickedStrokes(p, true);
+    const after = this.pickedStrokes(p);
     s.pages[p.page].strokes = p.before;
     if ((p.tip ? Math.abs(p.dy) : Math.hypot(p.dx, p.dy)) < 0.3) return;
     this.history.exec(s, { type: 'change', page: p.page, before: p.before.slice(), after });

@@ -39,7 +39,8 @@ const NATURAL = [0, 2, 4, 5, 7, 9, 11];
 const FIFTHS: Record<Letter, number> = { F: -1, C: 0, G: 1, D: 2, A: 3, E: 4, B: 5 };
 
 const mod = (n: number, m: number) => ((n % m) + m) % m;
-const semitoneOf = (p: Pitch) => 12 * p.octave + NATURAL[LETTERS.indexOf(p.letter)] + p.alter;
+/** The semitone of a pitch, counted from C0. */
+export const semitoneOf = (p: Pitch) => 12 * p.octave + NATURAL[LETTERS.indexOf(p.letter)] + p.alter;
 
 /** The pitch at a letter index counted from C0 (C4 is 28), with the alteration that gives the semitone. */
 function spell(index: number, semitone: number): Pitch {
@@ -79,6 +80,30 @@ export function keyAlter(letter: Letter, fifths: number): number {
   if (fifths > 0) return 'FCGDAEB'.indexOf(letter) < fifths ? 1 : 0;
   if (fifths < 0) return 'BEADGCF'.indexOf(letter) < -fifths ? -1 : 0;
   return 0;
+}
+
+/**
+ * How to write a semitone that a note reached by moving up or down by semitones in a
+ * key. A note of the key is written as the key has it. Any other note is a raised
+ * letter when the note went up (C♯) and a lowered letter when it went down (D♭), as in
+ * notation programs. E♯, B♯, F♭ and C♭ are used only when the key has them, so going
+ * down from C in F major gives B♮, not C♭.
+ */
+export function spellChromatic(semitone: number, fifths: number, up: boolean): Pitch {
+  const candidates: Pitch[] = [];
+  for (const alter of [-1, 0, 1]) {
+    const natural = semitone - alter;
+    const index = NATURAL.indexOf(mod(natural, 12));
+    if (index < 0) continue;
+    const letter = LETTERS[index];
+    const odd = alter === 1 ? 'EB'.includes(letter) : alter === -1 ? 'FC'.includes(letter) : false;
+    if (odd && keyAlter(letter, fifths) !== alter) continue;
+    candidates.push({ letter, alter, octave: Math.floor(natural / 12) });
+  }
+  const lift = (p: Pitch) => p.alter - keyAlter(p.letter, fifths);
+  const inKey = candidates.find(p => lift(p) === 0);
+  if (inKey) return inKey;
+  return candidates.reduce((best, p) => (up ? lift(p) > lift(best) : lift(p) < lift(best)) ? p : best);
 }
 
 /** The tonic of a major key, in octave 4. */
