@@ -8,7 +8,8 @@
  * stave it moves by semitones, a little slower than the pen, and its sign shows the
  * pitch it has reached: up gives sharps, down gives flats, and a note of the key has no
  * sign (see spellChromatic). Dragged to another stave, it snaps to a line or space and
- * keeps its sign.
+ * keeps its sign. A sign drawn or changed just left of a note is seated in the same
+ * place (seatSign).
  *
  * Moving the tip of a placed stem makes the stem longer or shorter. Its flags and beams
  * follow the tip.
@@ -87,15 +88,57 @@ const SIGN_FAR = 2.2 * S;
 /** Where a sign goes left of the head, as for an imported note: a flat by its stem, a sharp and a natural by their center. */
 const SIGN_OFFSET: Record<SignKind, number> = { flat: 3.2, sharp: 2.9, natural: 2.9 };
 
-/** The sign on the pitch of the head at (x, y), just left of it, or null. The nearest one wins. */
-function signOf(strokes: Stroke[], x: number, y: number): PlacedSymbol | null {
+/** The sign on the pitch of the head at (x, y), just left of it, or null. The nearest one wins. The sign at place skip does not count. */
+function signOf(strokes: Stroke[], x: number, y: number, skip = -1): PlacedSymbol | null {
   let best: PlacedSymbol | null = null;
   for (const s of placedSigns(strokes)) {
+    if (s.start === skip) continue;
     const gap = x - s.x;
     if (Math.abs(s.y - y) > SAME || gap < SIGN_NEAR || gap > SIGN_FAR) continue;
     if (!best || s.x > best.x) best = s;
   }
   return best;
+}
+
+/** How far right of a drawn sign its note may be. A hand-drawn sign is often wider and farther from the head than a placed one. */
+const DRAWN_REACH = 4 * S;
+/** A drawn sign snaps to its pitch, but its pitch may be one line or space from the note. */
+const DRAWN_STEP = S / 2 + SAME;
+
+/** The note that a sign at (x, y) goes before: the nearest head on its right, on its pitch or one line or space from it. */
+function noteOfSign(strokes: Stroke[], x: number, y: number): { x: number; y: number } | null {
+  let best: { x: number; y: number; score: number } | null = null;
+  for (const st of strokes) {
+    const h = findHead(st);
+    if (!h) continue;
+    const gap = h.x - x;
+    const dy = Math.abs(h.y - y);
+    if (gap < SIGN_NEAR || gap > DRAWN_REACH || dy > DRAWN_STEP) continue;
+    // The pitch counts first, so in a chord the sign goes to the note on its own line or space.
+    const score = dy * 100 + gap;
+    if (!best || score < best.score) best = { x: h.x, y: h.y, score };
+  }
+  return best;
+}
+
+/**
+ * The strokes with a sign seated before its note, as a dragged note has it: on the
+ * note's pitch, at the same distance left of the head. Another sign of that note goes,
+ * so a note has one sign. A sign with no note on its right stays where it is.
+ */
+export function seatSign(strokes: Stroke[], sign: PlacedSymbol): Stroke[] {
+  const note = noteOfSign(strokes, sign.x, sign.y);
+  if (!note) return strokes;
+  const kind = sign.kind as SignKind;
+  const old = signOf(strokes, note.x, note.y, sign.start);
+  const seated = signStrokes(kind, note.x - SIGN_OFFSET[kind], note.y);
+  const out: Stroke[] = [];
+  strokes.forEach((s, i) => {
+    if (old && i >= old.start && i < old.start + old.count) return;
+    if (i === sign.start) out.push(...seated);
+    if (i < sign.start || i >= sign.start + sign.count) out.push(s);
+  });
+  return out;
 }
 
 const ALTER: Record<SignKind, number> = { sharp: 1, flat: -1, natural: 0 };

@@ -3,11 +3,26 @@
  * changes its length (see symbols.ts). Like note heads, rests are ordinary strokes.
  * Sizes are page units (mm).
  */
-import { STAVE_SPACE as S } from './layout';
-import type { Stroke } from './model';
+import { nearestStave, STAVE_SPACE as S } from './layout';
+import type { Score, Stroke } from './model';
 import { boxOf, corners, cubic, pointsOf } from './shape';
 
 export type RestKind = 'quarter' | 'eighth' | 'sixteenth' | 'half';
+
+/**
+ * The printed height of a rest on the stave nearest to y, as an imported rest has it:
+ * centered on the middle line, and a half rest on it. A half rest may also hang from
+ * the fourth line, as a whole rest, when that place is nearer. A rest far from every
+ * stave stays at y.
+ */
+export function restHeight(score: Score, pageIndex: number, kind: RestKind, y: number): number {
+  const stave = nearestStave(score, pageIndex, y);
+  if (!stave) return y;
+  const space = stave.space ?? S;
+  const middle = stave.top + 2 * space;
+  const whole = stave.top + 1.5 * space;
+  return kind === 'half' && Math.abs(y - whole) < Math.abs(y - middle) ? whole : middle;
+}
 
 const MIN_HEIGHT = 1.5 * S;
 const MAX_HEIGHT = 7 * S;
