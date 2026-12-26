@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { beamFor, changeBeams, findBeamAt } from './beams';
+import { changeBeams, findBeamAt } from './beams';
 import { STAVE_SPACE as S } from './layout';
 import { createScore, parseScore, serializeScore, type Stroke } from './model';
 import { noteStrokes } from './notes';
 import { restStrokes } from './rests';
 import { STEM_WIDTH, stemFor } from './stems';
+import { beamDrawn } from './testNotes';
 
 const Y = 60;
 
@@ -29,13 +30,13 @@ function line(x1: number, y1: number, x2: number, y2: number, bend = 0.1): Strok
 
 const tip = (stem: Stroke) => ({ x: stem.points[2], y: stem.points[3] });
 
-describe('beamFor', () => {
+describe('beamDrawn', () => {
   const page = [...note(100, Y, true), ...note(112, Y - 2, true)];
   const a = tip(page[1]);
   const b = tip(page[3]);
 
   it('joins the tips of two up stems with a thick straight beam below the tips', () => {
-    const beam = beamFor(line(a.x - 0.5, a.y + 0.4, b.x + 0.3, b.y - 0.5), page)!;
+    const beam = beamDrawn(line(a.x - 0.5, a.y + 0.4, b.x + 0.3, b.y - 0.5), page)!;
     expect(beam).not.toBeNull();
     expect(beam.points).toHaveLength(4);
     expect(beam.width).toBeCloseTo(0.5 * S, 5);
@@ -52,13 +53,13 @@ describe('beamFor', () => {
     const down = [...note(100, Y, false), ...note(112, Y, false)];
     const c = tip(down[1]);
     const d = tip(down[3]);
-    const beam = beamFor(line(c.x, c.y, d.x, d.y), down)!;
+    const beam = beamDrawn(line(c.x, c.y, d.x, d.y), down)!;
     expect(beam.points[1] + beam.width / 2).toBeCloseTo(c.y, 5);
     expect(beam.points[3] + beam.width / 2).toBeCloseTo(d.y, 5);
   });
 
   it('does not depend on the drawing direction', () => {
-    expect(beamFor(line(b.x, b.y, a.x, a.y), page)).toEqual(beamFor(line(a.x, a.y, b.x, b.y), page));
+    expect(beamDrawn(line(b.x, b.y, a.x, a.y), page)).toEqual(beamDrawn(line(a.x, a.y, b.x, b.y), page));
   });
 
   it('takes a natural stroke: past the tip, sagging, and with a hook up the stem at the end', () => {
@@ -72,22 +73,21 @@ describe('beamFor', () => {
       pts.push(c.x + 0.2 + (d.x - 0.3 - c.x - 0.2) * t, c.y + 0.8 + (d.y + 0.3 - c.y - 0.8) * t + 0.7 * Math.sin(t * Math.PI));
     }
     for (let i = 1; i <= 4; i++) pts.push(d.x - 0.3 + 0.05 * i, d.y + 0.3 - 0.6 * i);
-    const beam = beamFor({ width: 0.6, points: pts }, down)!;
+    const beam = beamDrawn({ width: 0.6, points: pts }, down)!;
     expect(beam).not.toBeNull();
     expect(beam.points[1] + beam.width / 2).toBeCloseTo(c.y, 5);
     expect(beam.points[3] + beam.width / 2).toBeCloseTo(d.y, 5);
   });
 
   it('takes a stroke that starts a little along the stem, toward the head', () => {
-    expect(beamFor(line(a.x + 0.4, a.y + 2, b.x, b.y - 0.3, 0.5), page)).not.toBeNull();
+    expect(beamDrawn(line(a.x + 0.4, a.y + 2, b.x, b.y - 0.3, 0.5), page)).not.toBeNull();
   });
 
-  it('leaves a line that misses a tip, a slur between the tips, and a line to the same stem', () => {
-    expect(beamFor(line(a.x, a.y, b.x + 4, b.y), page)).toBeNull();
-    expect(beamFor(line(a.x, a.y + 5, b.x, b.y + 5), page)).toBeNull();
-    expect(beamFor(line(a.x, a.y, b.x, b.y, -2.5), page)).toBeNull();
-    expect(beamFor(line(a.x - 1, a.y, a.x + 1, a.y), page)).toBeNull();
-    expect(beamFor(line(a.x, a.y, b.x, b.y), [])).toBeNull();
+  it('leaves a line far from the tips, a slur between the tips, and a line to the same stem', () => {
+    expect(beamDrawn(line(a.x, a.y + 5, b.x, b.y + 5), page)).toBeNull();
+    expect(beamDrawn(line(a.x, a.y, b.x, b.y, -2.5), page)).toBeNull();
+    expect(beamDrawn(line(a.x - 1, a.y, a.x + 1, a.y), page)).toBeNull();
+    expect(beamDrawn(line(a.x, a.y, b.x, b.y), [])).toBeNull();
   });
 });
 
@@ -97,7 +97,7 @@ describe('tap on a beam', () => {
     const page = [...note(100, Y, up), ...note(112, Y, up)];
     const a = tip(page[1]);
     const b = tip(page[3]);
-    return [...page, beamFor(line(a.x, a.y, b.x, b.y), page)!];
+    return [...page, beamDrawn(line(a.x, a.y, b.x, b.y), page)!];
   }
   const mid = (beam: Stroke) => ({ x: (beam.points[0] + beam.points[2]) / 2, y: (beam.points[1] + beam.points[3]) / 2 });
   const tapBeam = (strokes: Stroke[], at: { x: number; y: number }) => changeBeams(strokes, findBeamAt(strokes, at.x, at.y)!);

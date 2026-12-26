@@ -13,6 +13,8 @@ export const STEM_WIDTH = 0.3;
 /** A placed stem is at least this long, and at most the longest. */
 export const SHORTEST_STEM = 1.5 * STAVE_SPACE;
 export const LONGEST_STEM = 7 * STAVE_SPACE;
+/** A beam over a wide leap needs longer stems than a lone note. */
+export const LONGEST_BEAMED_STEM = 10 * STAVE_SPACE;
 
 const MIN_LENGTH = 1.5 * STAVE_SPACE;
 const MAX_LENGTH = 6 * STAVE_SPACE;

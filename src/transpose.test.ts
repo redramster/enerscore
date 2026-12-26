@@ -5,11 +5,11 @@ import { createScore, type Score, type Stroke } from './model';
 import { INTERVALS, type Interval } from './pitch';
 import { handDrawnStrokes, scoreKey, transposeReport, transposeScore } from './transpose';
 import { readNotes } from './reading';
-import { note, yAt } from './testNotes';
+import { beamDrawn, note, yAt } from './testNotes';
 import { noteStrokes, findHead } from './notes';
 import { stemFor } from './stems';
 import { changeFlags, findStemAt, placedStems } from './flags';
-import { beamFor, changeBeams, findBeamAt } from './beams';
+import { changeBeams, findBeamAt } from './beams';
 import { arcFor, arcHeads, placedArcs, toggleTriplet } from './arcs';
 import { groupStrokes, stemGroups } from './stemming';
 
@@ -233,7 +233,7 @@ describe('transposing stems, beams and arcs', () => {
     let strokes = stemmed(s, x0 + 6, yAt(t, 0));   // E4
     strokes = stemmed(s, x0 + 12, yAt(t, 2), strokes);   // G4
     const [a, b] = placedStems(strokes);
-    strokes = [...strokes, beamFor(segment(a.x, a.tipY, b.x, b.tipY), strokes)!];
+    strokes = [...strokes, beamDrawn(segment(a.x, a.tipY, b.x, b.tipY), strokes)!];
     strokes = changeBeams(strokes, findBeamAt(strokes, (a.x + b.x) / 2, (a.tipY + b.tipY) / 2 + 0.5)!);
     s.pages[0].strokes = strokes;
     const up = transposeScore(s, iv('P8'));   // E5 and G5: above the middle line, stems down
