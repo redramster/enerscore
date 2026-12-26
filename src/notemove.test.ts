@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { changeFlags, findStemAt, placedStems } from './flags';
 import { layout, ledgerLines } from './layout';
 import { createScore, type Stroke } from './model';
-import { beamFor, changeBeams, placedBeams } from './beams';
+import { changeBeams, placedBeams } from './beams';
 import { dropNote, moveNote, moveStemTip, noteParts, seatSign, shiftStrokes, stemTipAt } from './notemove';
 import { chordName, chordStrokes, placedChords } from './chords';
 import { findHead, findNoteAt, noteStrokes } from './notes';
@@ -10,6 +10,7 @@ import { LONGEST_STEM, SHORTEST_STEM, stemFor } from './stems';
 import { penStroke } from './pen';
 import { signStrokes } from './signs';
 import { changeSymbol, placedSigns } from './symbols';
+import { beamDrawn } from './testNotes';
 
 const score = createScore('A');
 const top = layout(score, 0).systems[0].staves[0].top;
@@ -102,7 +103,7 @@ describe('moving a beamed note', () => {
     };
     const page = [other, ...stemmed(80, top + 6), ...stemmed(92, top + 5)];
     const [a, b] = placedStems(page);
-    const beam = beamFor({ width: 0.6, points: [a.x, a.tipY, (a.x + b.x) / 2, (a.tipY + b.tipY) / 2, b.x, b.tipY] }, page)!;
+    const beam = beamDrawn({ width: 0.6, points: [a.x, a.tipY, (a.x + b.x) / 2, (a.tipY + b.tipY) / 2, b.x, b.tipY] }, page)!;
     const one = [...page, beam];
     return changeBeams(one, placedBeams(one)[0]);
   }
@@ -150,7 +151,7 @@ function stemmedTo(x: number, y: number, tipY: number): Stroke[] {
 function threeBeamed(): Stroke[] {
   let page = [other, ...stemmedTo(80, top + 6, top - 1), ...stemmedTo(92, top + 5, top - 2)];
   const [a, b] = placedStems(page);
-  const beam = beamFor({ width: 0.6, points: [a.x, a.tipY, (a.x + b.x) / 2, (a.tipY + b.tipY) / 2, b.x, b.tipY] }, page)!;
+  const beam = beamDrawn({ width: 0.6, points: [a.x, a.tipY, (a.x + b.x) / 2, (a.tipY + b.tipY) / 2, b.x, b.tipY] }, page)!;
   page = [...page, beam];
   const s = { ...score, pages: [{ ...score.pages[0], strokes: [...page, ...noteStrokes('filled', 86, top + 7)] }] };
   const withStem = penStroke(s, 0, { width: 0.6, points: Array.from({ length: 11 }, (_, i) => [87.2, top + 7 - i * 0.75]).flat() });

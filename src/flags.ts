@@ -6,7 +6,7 @@
 import { STAVE_SPACE as S } from './layout';
 import type { Stroke } from './model';
 import { cubic } from './shape';
-import { LONGEST_STEM, SHORTEST_STEM, STEM_WIDTH } from './stems';
+import { LONGEST_BEAMED_STEM, SHORTEST_STEM, STEM_WIDTH } from './stems';
 
 const FLAG_WIDTH = 0.5;
 /** The second flag sits this far from the first, toward the note head. */
@@ -56,7 +56,7 @@ export function placedStems(strokes: Stroke[]): Stem[] {
     // A stem runs from where it joins the head to its tip.
     const [x, joinY, x2, tipY] = s.points;
     const length = Math.abs(tipY - joinY);
-    if (Math.abs(x - x2) > SAME || length < SHORTEST_STEM - SAME || length > LONGEST_STEM + SAME) return;
+    if (Math.abs(x - x2) > SAME || length < SHORTEST_STEM - SAME || length > LONGEST_BEAMED_STEM + SAME) return;
     out.push({ index, x, joinY, tipY, up: tipY < joinY });
   });
   return out;

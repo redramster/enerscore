@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { eraseAlong, eraseAt } from './eraser';
-import { beamFor, changeBeams, findBeamAt } from './beams';
+import { changeBeams, findBeamAt } from './beams';
 import { changeFlags, findStemAt } from './flags';
 import type { Stroke } from './model';
 import { noteStrokes } from './notes';
 import { signStrokes } from './signs';
 import { stemFor } from './stems';
+import { beamDrawn } from './testNotes';
 
 /** A horizontal stroke from x = 0 to x = 100 at y = 50, one point per millimetre. */
 function line(width = 0.6): Stroke {
@@ -131,7 +132,7 @@ describe('erasing shapes the app placed', () => {
     const page = [...note(100, 60), ...note(110, 60)];
     const a = page[2];
     const b = page[5];
-    const beam = beamFor({ width: 0.6, points: [a.points[2], a.points[3], b.points[2], b.points[3]] }, page)!;
+    const beam = beamDrawn({ width: 0.6, points: [a.points[2], a.points[3], b.points[2], b.points[3]] }, page)!;
     const two = changeBeams([...page, beam], findBeamAt([...page, beam], 105, beam.points[1])!);
     expect(two.length).toBe(page.length + 2);
     expect(eraseAt(two, 108, beam.points[3], 0.3)).toEqual(page);

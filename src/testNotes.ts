@@ -1,4 +1,5 @@
 /** Notes for tests, placed the way a tap or an import places them. */
+import { beamAcross } from './beams';
 import { ledgerLines, STAVE_HEIGHT, STAVE_SPACE as S } from './layout';
 import type { Score, Stroke } from './model';
 import { noteStrokes } from './notes';
@@ -12,4 +13,9 @@ export function note(score: Score, x: number, y: number, sign?: SignKind): Strok
   const out = [...noteStrokes('filled', x, y), ...ledgerLines(score, 0, x, y)];
   if (sign) out.push(...signStrokes(sign, x - (sign === 'flat' ? 3.2 : 2.9), y));
   return out;
+}
+
+/** The beam that a line drawn from stem tip to stem tip becomes, or null. */
+export function beamDrawn(line: Stroke, strokes: Stroke[]): Stroke | null {
+  return beamAcross(line, strokes, true)?.at(-1) ?? null;
 }

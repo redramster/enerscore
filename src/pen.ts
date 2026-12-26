@@ -1,5 +1,5 @@
 import { arcFor } from './arcs';
-import { beamEnds, beamFor, joinStemsToBeam, stemToBeam } from './beams';
+import { beamAcross, stemToBeam } from './beams';
 import type { Command } from './history';
 import { layout, snapToStave } from './layout';
 import type { Score, Stroke } from './model';
@@ -19,15 +19,11 @@ export function penStroke(score: Score, page: number, drawn: Stroke): Command | 
   const pageStrokes = score.pages[page].strokes;
   const stem = stemFor(drawn, pageStrokes);
   if (stem) return { type: 'addStroke', page, stroke: stemToBeam(stem, pageStrokes) };
-  const beam = beamFor(drawn, pageStrokes);
-  if (beam) {
-    // The notes between the two are held by the new beam: their stems reach it.
-    const ends = beamEnds(beam, pageStrokes)!;
-    const joined = joinStemsToBeam(pageStrokes, ...ends);
-    if (joined.length !== pageStrokes.length || joined.some((s, i) => s !== pageStrokes[i])) return { type: 'change', page, before: pageStrokes.slice(), after: [...joined, beam] };
-    return { type: 'addStroke', page, stroke: beam };
-  }
-  const arc = arcFor(drawn, pageStrokes);
+  // A line from tip to tip is a beam. Farther down the stems, a curve from head to head is an arc first.
+  const atTips = beamAcross(drawn, pageStrokes, true);
+  const arc = atTips ? null : arcFor(drawn, pageStrokes);
+  const beamed = atTips ?? (arc ? null : beamAcross(drawn, pageStrokes, false));
+  if (beamed) return { type: 'change', page, before: pageStrokes.slice(), after: beamed };
   const sign = arc ? null : recognizeSign(drawn);
   const rest = arc || sign ? null : recognizeRest(drawn);
   if (sign) {
