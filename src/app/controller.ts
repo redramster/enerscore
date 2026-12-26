@@ -31,7 +31,7 @@ import { checkPdf, importReport, openPdf, pdfName, type PdfPages } from '../pdfd
 import { ERASER_RADII, Stage } from '../ui/stage';
 import { watchForUpdates } from '../ui/update';
 import { clamp } from '../util';
-import { createAuth } from './googleAuth';
+import { createAuth, finishSignIn } from './googleAuth';
 import { SyncRunner, type SyncView } from './syncRunner';
 
 const isRest = (s: PlacedSymbol) => s.kind !== 'sharp' && s.kind !== 'flat' && s.kind !== 'natural';
@@ -203,6 +203,7 @@ export class AppController {
       this.emit();
     });
     this.emit();
+    finishSignIn(this.auth);
   }
 
   // ---------------------------------------------------------------- React store
